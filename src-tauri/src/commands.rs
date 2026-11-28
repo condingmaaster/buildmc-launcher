@@ -727,6 +727,59 @@ pub fn delete_snapshot(instance_id: String, snapshot_id: String) -> Result<()> {
     crate::snapshot::delete(&instance_id, &snapshot_id)
 }
 
+/* ---- Welten -------------------------------------------------------------- */
+
+fn ensure_not_running(instance_id: &str) -> Result<()> {
+    if crate::launch::process::is_running(instance_id) {
+        return Err(crate::Error::other("Beende die Instanz, bevor du Welten änderst"));
+    }
+    Ok(())
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| crate::Error::other(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn list_instance_worlds(instance_id: String) -> Result<Vec<crate::world::World>> {
+    blocking(move || crate::world::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn backup_world(instance_id: String, folder: String) -> Result<crate::world::WorldBackup> {
+    blocking(move || crate::world::backup(&instance_id, &folder)).await
+}
+
+#[tauri::command]
+pub async fn list_world_backups(instance_id: String) -> Result<Vec<crate::world::WorldBackup>> {
+    blocking(move || crate::world::list_backups(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn restore_world_backup(instance_id: String, file: String) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::world::restore(&instance_id, &file)).await
+}
+
+#[tauri::command]
+pub async fn delete_world_backup(instance_id: String, file: String) -> Result<()> {
+    blocking(move || crate::world::delete_backup(&instance_id, &file)).await
+}
+
+#[tauri::command]
+pub async fn duplicate_world(instance_id: String, folder: String) -> Result<String> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::world::duplicate(&instance_id, &folder)).await
+}
+
+#[tauri::command]
+pub async fn delete_world(instance_id: String, folder: String) -> Result<crate::world::WorldBackup> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::world::delete(&instance_id, &folder)).await
+}
+
 /* ---- Laufzeit ------------------------------------------------------------ */
 
 #[tauri::command]

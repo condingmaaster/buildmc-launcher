@@ -267,6 +267,24 @@ export interface Snapshot {
   automatic: boolean;
 }
 
+/* ---- Welten ---------------------------------------------------------- */
+
+export interface World {
+  folder: string;
+  size_bytes: number;
+  /** Unix-Sekunden der letzten Änderung, 0 = unbekannt. */
+  modified: number;
+  /** Hat eine level.dat. */
+  valid: boolean;
+}
+
+export interface WorldBackup {
+  file: string;
+  world: string;
+  size_bytes: number;
+  created: number;
+}
+
 /* ---- Konfiguration --------------------------------------------------- */
 
 export interface Config {

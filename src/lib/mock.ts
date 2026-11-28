@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -750,6 +750,39 @@ const handlers: Record<string, (a: any) => unknown> = {
     { folder: "Neue_Welt",  name: "Neue Welt",  last_played: "2026-09-27T18:00:00Z" },
     { folder: "Hardcore_3", name: "Hardcore 3", last_played: "2026-09-21T20:14:00Z" },
   ],
+  list_instance_worlds: (): World[] => WORLDS.map((w) => ({ ...w })),
+  backup_world: ({ folder }: { folder: string }): WorldBackup => {
+    const b = { file: `${folder}-${Math.floor(Date.now() / 1000)}.zip`, world: folder,
+                size_bytes: 40_000_000, created: Math.floor(Date.now() / 1000) };
+    WORLD_BACKUPS.unshift(b);
+    return b;
+  },
+  list_world_backups: (): WorldBackup[] => WORLD_BACKUPS.map((b) => ({ ...b })),
+  restore_world_backup: ({ file }: { file: string }) => {
+    const b = WORLD_BACKUPS.find((x) => x.file === file);
+    if (b && !WORLDS.some((w) => w.folder === b.world))
+      WORLDS.push({ folder: b.world, size_bytes: b.size_bytes, modified: b.created, valid: true });
+  },
+  delete_world_backup: ({ file }: { file: string }) => {
+    const i = WORLD_BACKUPS.findIndex((x) => x.file === file);
+    if (i >= 0) WORLD_BACKUPS.splice(i, 1);
+  },
+  duplicate_world: ({ folder }: { folder: string }): string => {
+    const src = WORLDS.find((w) => w.folder === folder);
+    let name = `${folder} (Kopie)`;
+    for (let n = 2; WORLDS.some((w) => w.folder === name); n++) name = `${folder} (Kopie ${n})`;
+    WORLDS.push({ ...(src ?? { size_bytes: 0, valid: true }), folder: name, modified: Math.floor(Date.now() / 1000) });
+    return name;
+  },
+  delete_world: ({ folder }: { folder: string }): WorldBackup => {
+    const i = WORLDS.findIndex((w) => w.folder === folder);
+    const size = WORLDS[i]?.size_bytes ?? 0;
+    if (i >= 0) WORLDS.splice(i, 1);
+    const b = { file: `${folder}-${Math.floor(Date.now() / 1000)}.zip`, world: folder,
+                size_bytes: size, created: Math.floor(Date.now() / 1000) };
+    WORLD_BACKUPS.unshift(b);
+    return b;
+  },
   detect_foreign_launchers: () => [
     { launcher: "Prism Launcher", path: "~/.local/share/PrismLauncher", count: 4 },
   ],
@@ -758,6 +791,15 @@ const handlers: Record<string, (a: any) => unknown> = {
     "-XX:+AlwaysPreTouch", "-XX:+UseTransparentHugePages",
   ],
 };
+
+const WORLDS: World[] = [
+  { folder: "Neue_Welt",  size_bytes: 412_000_000, modified: 1_790_000_000, valid: true },
+  { folder: "Hardcore_3", size_bytes: 96_000_000,  modified: 1_789_000_000, valid: true },
+  { folder: "alter_Ordner", size_bytes: 1_200,     modified: 1_700_000_000, valid: false },
+];
+const WORLD_BACKUPS: WorldBackup[] = [
+  { file: "Neue_Welt-1789500000.zip", world: "Neue_Welt", size_bytes: 180_000_000, created: 1_789_500_000 },
+];
 
 export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   await sleep(60 + Math.random() * 180);          // spuerbare, aber kurze Latenz

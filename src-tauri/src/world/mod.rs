@@ -1,0 +1,400 @@
+//! Welten einer Instanz: auflisten, einzeln sichern, duplizieren, loeschen.
+//!
+//! Ganze-Instanz-Sicherungen (`snapshot`) sind fuer "ich will nur diese
+//! eine Welt retten" zu grob. Hier wird pro Welt gesichert; die Zips liegen
+//! unter `snapshots/<instanz>/welten/`. Loeschen sichert vorher immer
+//! automatisch -- eine versehentlich geloeschte Welt ist sonst unwiederbringlich.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::paths;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct World {
+    /// Ordnername in `saves/` (zugleich die ID).
+    pub folder: String,
+    pub size_bytes: u64,
+    /// Letzte Aenderung (Unix-Sekunden), 0 wenn unbekannt.
+    pub modified: u64,
+    /// Hat eine `level.dat` -- sonst ist es vermutlich keine Welt.
+    pub valid: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorldBackup {
+    pub file: String,
+    pub world: String,
+    pub size_bytes: u64,
+    pub created: u64,
+}
+
+fn saves_dir(instance_id: &str) -> Result<PathBuf> {
+    Ok(paths::instance_game_dir(instance_id)?.join("saves"))
+}
+
+fn backups_dir(instance_id: &str) -> Result<PathBuf> {
+    let d = paths::safe_join(&paths::snapshots()?, instance_id)?.join("welten");
+    paths::ensure_dir(&d)?;
+    Ok(d)
+}
+
+fn world_path(instance_id: &str, folder: &str) -> Result<PathBuf> {
+    let p = paths::safe_join(&saves_dir(instance_id)?, folder)?;
+    if !p.is_dir() {
+        return Err(Error::not_found("Diese Welt gibt es nicht"));
+    }
+    Ok(p)
+}
+
+fn dir_stats(dir: &Path) -> (u64, u64) {
+    let mut size = 0u64;
+    let mut newest = 0u64;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let Ok(meta) = e.metadata() else { continue };
+            // Symlinks nicht verfolgen (Schleifen, Dateien ausserhalb).
+            if e.file_type().map(|t| t.is_symlink()).unwrap_or(false) {
+                continue;
+            }
+            if meta.is_dir() {
+                stack.push(e.path());
+            } else {
+                size += meta.len();
+                let m = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                newest = newest.max(m);
+            }
+        }
+    }
+    (size, newest)
+}
+
+pub fn list(instance_id: &str) -> Result<Vec<World>> {
+    let saves = saves_dir(instance_id)?;
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir(&saves) else { return Ok(out) };
+    for e in rd.flatten() {
+        if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let path = e.path();
+        let (size_bytes, modified) = dir_stats(&path);
+        out.push(World {
+            folder: e.file_name().to_string_lossy().into_owned(),
+            size_bytes,
+            modified,
+            valid: path.join("level.dat").is_file(),
+        });
+    }
+    out.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.folder.cmp(&b.folder)));
+    Ok(out)
+}
+
+fn add_dir(
+    zip: &mut zip::ZipWriter<std::fs::File>,
+    root: &Path,
+    current: &Path,
+    options: &zip::write::FileOptions<'_, ()>,
+) -> Result<()> {
+    for entry in std::fs::read_dir(current)? {
+        let entry = entry?;
+        if entry.file_type()?.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+        if path.is_dir() {
+            add_dir(zip, root, &path, options)?;
+        } else {
+            zip.start_file(rel, *options)?;
+            let mut src = std::fs::File::open(&path)?;
+            std::io::copy(&mut src, zip)?;
+        }
+    }
+    Ok(())
+}
+
+fn stamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Sichert eine Welt als Zip (Ordner in `saves/<welt>/` bleibt als Wurzel erhalten,
+/// so laesst sich das Archiv direkt nach `saves/` entpacken). Atomar: erst `.part`.
+pub fn backup(instance_id: &str, folder: &str) -> Result<WorldBackup> {
+    let src = world_path(instance_id, folder)?;
+    let dir = backups_dir(instance_id)?;
+    let mut n = 0u32;
+    let (file, target) = loop {
+        let name = format!("{folder}-{}{}.zip", stamp(), if n == 0 { String::new() } else { format!("-{n}") });
+        let t = dir.join(&name);
+        if !t.exists() {
+            break (name, t);
+        }
+        n += 1;
+    };
+    let part = dir.join(format!("{file}.part"));
+
+    let result = (|| -> Result<()> {
+        let f = std::fs::File::create(&part)?;
+        let mut zip = zip::ZipWriter::new(f);
+        let options: zip::write::FileOptions<'_, ()> =
+            zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let root = src.parent().unwrap_or(&src).to_path_buf();
+        add_dir(&mut zip, &root, &src, &options)?;
+        zip.finish()?.flush()?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
+    std::fs::rename(&part, &target)?;
+    Ok(WorldBackup {
+        size_bytes: std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0),
+        file,
+        world: folder.to_string(),
+        created: stamp(),
+    })
+}
+
+pub fn list_backups(instance_id: &str) -> Result<Vec<WorldBackup>> {
+    let dir = backups_dir(instance_id)?;
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(&dir)?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(stem) = name.strip_suffix(".zip") else { continue };
+        let meta = e.metadata()?;
+        let created = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        // "<welt>-<zeit>[-n]": Weltname ist alles vor dem letzten Zeitstempel.
+        let world = stem
+            .rsplit_once('-')
+            .map(|(w, tail)| {
+                if tail.len() < 6 && w.rsplit_once('-').is_some() { w.rsplit_once('-').unwrap().0 } else { w }
+            })
+            .unwrap_or(stem)
+            .to_string();
+        out.push(WorldBackup { file: name, world, size_bytes: meta.len(), created });
+    }
+    out.sort_by(|a, b| b.created.cmp(&a.created).then(a.file.cmp(&b.file)));
+    Ok(out)
+}
+
+/// Stellt eine Weltsicherung wieder her. Eine vorhandene gleichnamige Welt
+/// wird zuvor gesichert und dann ersetzt -- nichts geht verloren.
+pub fn restore(instance_id: &str, file: &str) -> Result<()> {
+    if !paths::is_bare_name(file) || !file.ends_with(".zip") {
+        return Err(Error::other(format!("Ungültiger Name: {file}")));
+    }
+    let archive = backups_dir(instance_id)?.join(file);
+    if !archive.is_file() {
+        return Err(Error::not_found("Diese Sicherung gibt es nicht"));
+    }
+    let saves = saves_dir(instance_id)?;
+    paths::ensure_dir(&saves)?;
+    let staging = saves.join(format!(".restore-{}", stamp()));
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging)?;
+
+    let result = (|| -> Result<Vec<String>> {
+        let mut za = zip::ZipArchive::new(std::fs::File::open(&archive)?)?;
+        let mut tops = Vec::new();
+        for i in 0..za.len() {
+            let mut f = za.by_index(i)?;
+            // enclosed_name lehnt "../" und absolute Pfade ab.
+            let Some(rel) = f.enclosed_name() else {
+                return Err(Error::other("Archiv enthält unzulässige Pfade"));
+            };
+            if let Some(std::path::Component::Normal(t)) = rel.components().next() {
+                let t = t.to_string_lossy().into_owned();
+                if !tops.contains(&t) {
+                    tops.push(t);
+                }
+            }
+            let out = staging.join(&rel);
+            if f.is_dir() {
+                std::fs::create_dir_all(&out)?;
+            } else {
+                paths::ensure_parent(&out)?;
+                std::io::copy(&mut f, &mut std::fs::File::create(&out)?)?;
+            }
+        }
+        Ok(tops)
+    })();
+    let tops = match result {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(e);
+        }
+    };
+    for t in tops {
+        let dest = saves.join(&t);
+        if dest.exists() {
+            backup(instance_id, &t)?;
+            std::fs::remove_dir_all(&dest)?;
+        }
+        std::fs::rename(staging.join(&t), &dest)?;
+    }
+    let _ = std::fs::remove_dir_all(&staging);
+    Ok(())
+}
+
+pub fn delete_backup(instance_id: &str, file: &str) -> Result<()> {
+    if !paths::is_bare_name(file) || !file.ends_with(".zip") {
+        return Err(Error::other(format!("Ungültiger Name: {file}")));
+    }
+    let p = backups_dir(instance_id)?.join(file);
+    if p.is_file() {
+        std::fs::remove_file(p)?;
+    }
+    Ok(())
+}
+
+fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        if e.file_type()?.is_symlink() {
+            continue;
+        }
+        let dest = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_dir(&e.path(), &dest)?;
+        } else {
+            std::fs::copy(e.path(), dest)?;
+        }
+    }
+    Ok(())
+}
+
+/// Dupliziert eine Welt unter einem freien Namen ("Welt (Kopie)", "Welt (Kopie 2)").
+pub fn duplicate(instance_id: &str, folder: &str) -> Result<String> {
+    let src = world_path(instance_id, folder)?;
+    let saves = saves_dir(instance_id)?;
+    let mut name = format!("{folder} (Kopie)");
+    let mut n = 2;
+    while saves.join(&name).exists() {
+        name = format!("{folder} (Kopie {n})");
+        n += 1;
+    }
+    let dest = saves.join(&name);
+    if let Err(e) = copy_dir(&src, &dest) {
+        let _ = std::fs::remove_dir_all(&dest);
+        return Err(e);
+    }
+    // uid.dat identifiziert die Welt fuer Server-Beitritt; Kopie bekommt eine eigene.
+    let _ = std::fs::remove_file(dest.join("uid.dat"));
+    Ok(name)
+}
+
+/// Loescht eine Welt -- nach einer automatischen Sicherung.
+pub fn delete(instance_id: &str, folder: &str) -> Result<WorldBackup> {
+    let src = world_path(instance_id, folder)?;
+    let b = backup(instance_id, folder)?;
+    std::fs::remove_dir_all(src)?;
+    Ok(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(marke: &str) -> String {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static Z: AtomicU32 = AtomicU32::new(0);
+        let id = format!("welt-{}-{marke}-{}", std::process::id(), Z.fetch_add(1, Ordering::Relaxed));
+        let w = paths::instance_game_dir(&id).unwrap().join("saves").join("Welt");
+        paths::ensure_dir(&w.join("region")).unwrap();
+        std::fs::write(w.join("level.dat"), vec![1u8; 2048]).unwrap();
+        std::fs::write(w.join("uid.dat"), b"x").unwrap();
+        std::fs::write(w.join("region").join("r.0.0.mca"), vec![7u8; 4096]).unwrap();
+        // Ordner ohne level.dat
+        paths::ensure_dir(&paths::instance_game_dir(&id).unwrap().join("saves").join("Leer")).unwrap();
+        id
+    }
+
+    fn weg(id: &str) {
+        let _ = std::fs::remove_dir_all(paths::instance_dir(id).unwrap());
+        let _ = std::fs::remove_dir_all(paths::snapshots().unwrap().join(id));
+    }
+
+    #[test]
+    fn listet_welten_mit_groesse_und_gueltigkeit() {
+        let id = temp("liste");
+        let l = list(&id).unwrap();
+        assert_eq!(l.len(), 2);
+        let w = l.iter().find(|w| w.folder == "Welt").unwrap();
+        assert!(w.valid);
+        assert_eq!(w.size_bytes, 2048 + 1 + 4096);
+        assert!(!l.iter().find(|w| w.folder == "Leer").unwrap().valid);
+        weg(&id);
+    }
+
+    #[test]
+    fn sichern_und_wiederherstellen() {
+        let id = temp("restore");
+        let b = backup(&id, "Welt").unwrap();
+        assert!(b.size_bytes > 0);
+        assert_eq!(list_backups(&id).unwrap().len(), 1);
+        assert_eq!(list_backups(&id).unwrap()[0].world, "Welt");
+
+        let welt = saves_dir(&id).unwrap().join("Welt");
+        std::fs::write(welt.join("level.dat"), b"kaputt").unwrap();
+        restore(&id, &b.file).unwrap();
+        assert_eq!(std::fs::read(welt.join("level.dat")).unwrap().len(), 2048);
+        // Die ueberschriebene Fassung wurde vorher gesichert.
+        assert_eq!(list_backups(&id).unwrap().len(), 2);
+        weg(&id);
+    }
+
+    #[test]
+    fn duplizieren_vergibt_freie_namen_und_neue_uid() {
+        let id = temp("dup");
+        assert_eq!(duplicate(&id, "Welt").unwrap(), "Welt (Kopie)");
+        assert_eq!(duplicate(&id, "Welt").unwrap(), "Welt (Kopie 2)");
+        let k = saves_dir(&id).unwrap().join("Welt (Kopie)");
+        assert!(k.join("level.dat").is_file());
+        assert!(!k.join("uid.dat").exists());
+        weg(&id);
+    }
+
+    #[test]
+    fn loeschen_sichert_vorher() {
+        let id = temp("del");
+        let b = delete(&id, "Welt").unwrap();
+        assert!(!saves_dir(&id).unwrap().join("Welt").exists());
+        assert!(backups_dir(&id).unwrap().join(&b.file).is_file());
+        restore(&id, &b.file).unwrap();
+        assert!(saves_dir(&id).unwrap().join("Welt").join("level.dat").is_file());
+        weg(&id);
+    }
+
+    #[test]
+    fn unsichere_namen_werden_abgelehnt() {
+        let id = temp("traversal");
+        assert!(backup(&id, "../x").is_err());
+        assert!(delete(&id, "..").is_err());
+        assert!(restore(&id, "../a.zip").is_err());
+        assert!(delete_backup(&id, "/etc/passwd").is_err());
+        assert!(backup(&id, "Gibtsnicht").is_err());
+        weg(&id);
+    }
+}

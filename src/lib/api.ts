@@ -15,7 +15,7 @@ import type {
   CrashReport, Instance, InstalledMod, JavaInfo, SearchIntent,
   JoinTarget, LanServer, Loader, LoaderVersion, ModVersion, Progress, ProjectType,
   ResolvePlan, RunningBedrockInstance, RunningInstance, SavedServer, SearchResult, ServerStatus,
-  Snapshot, Telemetry, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
+  Snapshot, Telemetry, World, WorldBackup, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
 } from "./types";
 
 /* ---- Sonstiges --------------------------------------------------------- */
@@ -71,6 +71,17 @@ export const snapshots = {
              call<Snapshot>("create_snapshot", { instanceId, label, includeWorlds }),
   restore: (snapshotId: string) => call<void>("restore_snapshot", { snapshotId }),
   remove:  (snapshotId: string) => call<void>("delete_snapshot", { snapshotId }),
+};
+
+/* ---- Welten ---------------------------------------------------------- */
+export const worlds = {
+  list:          (instanceId: string) => call<World[]>("list_instance_worlds", { instanceId }),
+  backup:        (instanceId: string, folder: string) => call<WorldBackup>("backup_world", { instanceId, folder }),
+  backups:       (instanceId: string) => call<WorldBackup[]>("list_world_backups", { instanceId }),
+  restore:       (instanceId: string, file: string) => call<void>("restore_world_backup", { instanceId, file }),
+  removeBackup:  (instanceId: string, file: string) => call<void>("delete_world_backup", { instanceId, file }),
+  duplicate:     (instanceId: string, folder: string) => call<string>("duplicate_world", { instanceId, folder }),
+  remove:        (instanceId: string, folder: string) => call<WorldBackup>("delete_world", { instanceId, folder }),
 };
 
 /* ---- Versionen, Loader, Java ----------------------------------------- */

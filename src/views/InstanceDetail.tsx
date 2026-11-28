@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, Snapshot, Telemetry } from "../lib/types";
+import type { CrashDiagnosis, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, Snapshot, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -75,6 +75,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "konsole",        label: "Konsole", icon: "list" },
             { value: "diagnose",       label: "Diagnose", icon: "warn" },
             { value: "leistung",       label: "Leistung", icon: "chip" },
+            { value: "welten",         label: "Welten", icon: "folder" },
             { value: "sicherungen",    label: "Sicherungen", icon: "camera" },
             { value: "einstellungen",  label: "Einstellungen", icon: "gear" },
           ]}
@@ -86,6 +87,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "konsole"       && <Console id={id} running={running} />}
         {tab === "diagnose"      && <Diagnose id={id} />}
         {tab === "leistung"      && <Performance id={id} running={running} />}
+        {tab === "welten"        && <Worlds id={id} running={running} notify={notify} />}
         {tab === "sicherungen"   && <Snapshots id={id} notify={notify} />}
         {tab === "einstellungen" && <InstanceSettings id={id} />}
       </div>
@@ -311,6 +313,113 @@ function Snapshots({ id, notify }: { id: string; notify: (t: any) => void }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/* ---- Welten ------------------------------------------------------------ */
+
+function Worlds({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const [list, setList] = useState<World[] | null>(null);
+  const [backups, setBackups] = useState<WorldBackup[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+
+  const load = () => {
+    void api.worlds.list(id).then(setList).catch(() => setList([]));
+    void api.worlds.backups(id).then(setBackups).catch(() => setBackups([]));
+  };
+  useEffect(load, [id]);
+
+  async function act(key: string, fn: () => Promise<unknown>, ok: string) {
+    setBusy(key);
+    try {
+      await fn();
+      notify({ kind: "ok", title: ok });
+    } catch (e) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
+    } finally {
+      setBusy(null);
+      setConfirmDel(null);
+      load();
+    }
+  }
+
+  const when = (s: number) => (s ? ago(new Date(s * 1000).toISOString()) : "unbekannt");
+
+  return (
+    <section className="pane">
+      <div className="pane__bar">
+        <p className="pane__lead">
+          Jede Welt lässt sich einzeln sichern, duplizieren und löschen. Vor dem Löschen und Wiederherstellen
+          wird automatisch gesichert.
+        </p>
+      </div>
+      {running && (
+        <p className="pane__lead">Die Instanz läuft – Duplizieren, Löschen und Wiederherstellen sind gesperrt.</p>
+      )}
+
+      {list && !list.length && (
+        <Empty icon="folder" title="Noch keine Welt" detail="Sobald du in dieser Instanz spielst, erscheinen die Welten hier." />
+      )}
+
+      <ul className="snaps u-stagger">
+        {list?.map((w) => (
+          <li className="snap" key={w.folder}>
+            <Icon name="folder" size={16} />
+            <div className="mod__id">
+              <span className="mod__name u-truncate">{w.folder}</span>
+              <span className="mod__file">
+                {bytes(w.size_bytes)} · zuletzt {when(w.modified)}{w.valid ? "" : " · keine level.dat"}
+              </span>
+            </div>
+            <Button size="sm" icon="camera" busy={busy === `b:${w.folder}`}
+                    onClick={() => void act(`b:${w.folder}`, () => api.worlds.backup(id, w.folder), "Welt gesichert")}>
+              Sichern
+            </Button>
+            <Button size="sm" icon="clone" disabled={running} busy={busy === `d:${w.folder}`}
+                    onClick={() => void act(`d:${w.folder}`, () => api.worlds.duplicate(id, w.folder), "Welt dupliziert")}>
+              Duplizieren
+            </Button>
+            {confirmDel === w.folder ? (
+              <Button size="sm" tone="danger" icon="trash" disabled={running} busy={busy === `x:${w.folder}`}
+                      onClick={() => void act(`x:${w.folder}`, () => api.worlds.remove(id, w.folder), "Welt gelöscht (Sicherung liegt bereit)")}>
+                Wirklich löschen
+              </Button>
+            ) : (
+              <button className="mod__x" aria-label={`Welt ${w.folder} löschen`} disabled={running}
+                      onClick={() => setConfirmDel(w.folder)}>
+                <Icon name="trash" size={15} />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {backups.length > 0 && (
+        <>
+          <p className="pane__lead">Weltsicherungen</p>
+          <ul className="snaps">
+            {backups.map((b) => (
+              <li className="snap" key={b.file}>
+                <Icon name="camera" size={16} />
+                <div className="mod__id">
+                  <span className="mod__name u-truncate">{b.world}</span>
+                  <span className="mod__file">{when(b.created)} · {bytes(b.size_bytes)}</span>
+                </div>
+                <Button size="sm" icon="refresh" disabled={running} busy={busy === `r:${b.file}`}
+                        onClick={() => void act(`r:${b.file}`, () => api.worlds.restore(id, b.file), "Welt wiederhergestellt")}>
+                  Wiederherstellen
+                </Button>
+                <button className="mod__x" aria-label="Weltsicherung löschen"
+                        onClick={() => void act(`rx:${b.file}`, () => api.worlds.removeBackup(id, b.file), "Sicherung gelöscht")}>
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }
