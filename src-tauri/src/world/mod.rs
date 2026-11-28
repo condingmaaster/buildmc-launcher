@@ -340,6 +340,43 @@ pub fn delete_backup(instance_id: &str, file: &str) -> Result<()> {
     Ok(())
 }
 
+/// Kopiert eine Weltsicherung in einen frei gewaehlten Ordner (z. B. USB-Stick). Nie
+/// ueberschreibend ("Name (2).zip"), atomar ueber eine eindeutige `.part`-Datei; gibt den
+/// Zielpfad zurueck. Die Sicherung selbst bleibt unveraendert.
+pub fn export_backup(instance_id: &str, file: &str, dest_dir: &str) -> Result<String> {
+    if !paths::is_bare_name(file) || !file.ends_with(".zip") {
+        return Err(Error::other(format!("Ungültiger Name: {file}")));
+    }
+    let src = backups_dir(instance_id)?.join(file);
+    if !src.is_file() {
+        return Err(Error::not_found("Diese Sicherung gibt es nicht"));
+    }
+    let dir = Path::new(dest_dir);
+    if !dir.is_dir() {
+        return Err(Error::other("Der Zielordner existiert nicht"));
+    }
+    let stem = file.trim_end_matches(".zip");
+    let mut n = 1u32;
+    let target = loop {
+        let name = if n == 1 { file.to_string() } else { format!("{stem} ({n}).zip") };
+        let t = dir.join(name);
+        if !t.exists() && t.symlink_metadata().is_err() {
+            break t;
+        }
+        n += 1;
+    };
+    let part = crate::store::tmp_name(&target);
+    if let Err(e) = std::fs::copy(&src, &part) {
+        let _ = std::fs::remove_file(&part);
+        return Err(e.into());
+    }
+    if let Err(e) = std::fs::rename(&part, &target) {
+        let _ = std::fs::remove_file(&part);
+        return Err(e.into());
+    }
+    Ok(target.to_string_lossy().into_owned())
+}
+
 fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)? {
@@ -663,6 +700,25 @@ mod tests {
         assert!(import_zip(&id, "/gibt/es/nicht.zip").is_err());
         let namen: Vec<String> = list(&id).unwrap().into_iter().map(|w| w.folder).collect();
         assert!(namen.iter().all(|n| !n.starts_with(".restore-")), "{namen:?}");
+        weg(&id);
+    }
+
+    #[test]
+    fn export_kopiert_nie_ueberschreibend() {
+        let id = temp("export");
+        let b = backup(&id, "Welt").unwrap();
+        let ziel = saves_dir(&id).unwrap().join("..").join("out");
+        paths::ensure_dir(&ziel).unwrap();
+        let z = ziel.to_string_lossy().to_string();
+        let p1 = export_backup(&id, &b.file, &z).unwrap();
+        let p2 = export_backup(&id, &b.file, &z).unwrap();
+        assert_ne!(p1, p2);
+        assert!(p2.ends_with(" (2).zip"), "{p2}");
+        assert!(Path::new(&p1).is_file() && Path::new(&p2).is_file());
+        assert!(backups_dir(&id).unwrap().join(&b.file).is_file());
+        assert!(export_backup(&id, "../x.zip", &z).is_err());
+        assert!(export_backup(&id, "gibtsnicht.zip", &z).is_err());
+        assert!(export_backup(&id, &b.file, "/gibt/es/nicht").is_err());
         weg(&id);
     }
 }

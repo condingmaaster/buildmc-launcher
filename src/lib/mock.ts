@@ -781,6 +781,8 @@ const handlers: Record<string, (a: any) => unknown> = {
     if (b && !WORLDS.some((w) => w.folder === b.world))
       WORLDS.push({ folder: b.world, size_bytes: b.size_bytes, modified: b.created, valid: true });
   },
+  pick_export_folder: () => "/home/demo/Dokumente",
+  export_world_backup: ({ file, destDir }: { file: string; destDir: string }): string => `${destDir}/${file}`,
   delete_world_backup: ({ file }: { file: string }) => {
     const i = WORLD_BACKUPS.findIndex((x) => x.file === file);
     if (i >= 0) WORLD_BACKUPS.splice(i, 1);

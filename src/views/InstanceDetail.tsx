@@ -725,6 +725,14 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
                         onClick={() => void act(`r:${b.file}`, () => api.worlds.restore(id, b.file), "Welt wiederhergestellt")}>
                   Wiederherstellen
                 </Button>
+                <Button size="sm" icon="folder" busy={busy === `e:${b.file}`}
+                        onClick={() => void act(`e:${b.file}`, async () => {
+                          const dir = await api.worlds.pickExportFolder();
+                          if (!dir) return;
+                          await api.worlds.exportBackup(id, b.file, dir);
+                        }, "Sicherung exportiert")}>
+                  Exportieren
+                </Button>
                 <button className="mod__x" aria-label="Weltsicherung löschen"
                         onClick={() => void act(`rx:${b.file}`, () => api.worlds.removeBackup(id, b.file), "Sicherung gelöscht")}>
                   <Icon name="trash" size={15} />

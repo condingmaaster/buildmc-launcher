@@ -797,6 +797,25 @@ pub async fn import_world(instance_id: String, source: String) -> Result<String>
     blocking(move || crate::world::import_zip(&instance_id, &source)).await
 }
 
+/// Ordnerwahl fuer den Export einer Weltsicherung; `None` bei Abbruch.
+#[tauri::command]
+pub async fn pick_export_folder(app: AppHandle) -> Result<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let gewaehlt = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().blocking_pick_folder()
+    }).await.map_err(|e| crate::Error::other(e.to_string()))?;
+    match gewaehlt {
+        Some(f) => Ok(Some(f.into_path().map_err(|e| crate::Error::other(e.to_string()))?
+            .to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
+#[tauri::command]
+pub async fn export_world_backup(instance_id: String, file: String, dest_dir: String) -> Result<String> {
+    blocking(move || crate::world::export_backup(&instance_id, &file, &dest_dir)).await
+}
+
 #[tauri::command]
 pub async fn delete_world(instance_id: String, folder: String) -> Result<crate::world::WorldBackup> {
     ensure_not_running(&instance_id)?;

@@ -166,6 +166,10 @@ export const worlds = {
   rename:        (instanceId: string, folder: string, newName: string) => call<string>("rename_world", { instanceId, folder, newName }),
   /** Importiert eine Welt aus einem .zip (nie überschreibend); gibt den Weltnamen zurück. */
   import:        (instanceId: string, source: string) => call<string>("import_world", { instanceId, source }),
+  /** Wählt einen Zielordner für den Export (null bei Abbruch). */
+  pickExportFolder: () => call<string | null>("pick_export_folder"),
+  /** Kopiert eine Weltsicherung in den Ordner (nie überschreibend); gibt den Zielpfad zurück. */
+  exportBackup:  (instanceId: string, file: string, destDir: string) => call<string>("export_world_backup", { instanceId, file, destDir }),
   remove:        (instanceId: string, folder: string) => call<WorldBackup>("delete_world", { instanceId, folder }),
 };
 
