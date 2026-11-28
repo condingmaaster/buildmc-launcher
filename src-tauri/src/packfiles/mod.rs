@@ -122,7 +122,8 @@ pub fn delete(instance_id: &str, kind: &str, file: &str) -> Result<()> {
         if let Ok(mut inst) = crate::instance::load(instance_id) {
             if inst.shader_packs.iter().any(|s| s == file) {
                 inst.shader_packs.retain(|s| s != file);
-                crate::instance::save(&inst)?;
+                // Datei ist schon weg: ein Fehlschlag beim Nachfuehren der Liste meldet kein Scheitern.
+                let _ = crate::instance::save(&inst);
             }
         }
     }
