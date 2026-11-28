@@ -65,6 +65,10 @@ impl LoaderKind {
         match self {
             Self::Fabric => format!("fabric-loader-{loader_version}-{mc_version}"),
             Self::Quilt => format!("quilt-loader-{loader_version}-{mc_version}"),
+            // NeoForge fuer 1.20.1 ist noch der Forge-Abzweig und benennt sich wie Forge.
+            Self::NeoForge if neoforge_legacy(mc_version) => {
+                format!("{mc_version}-forge-{}", forge_short(loader_version, mc_version))
+            }
             Self::NeoForge => format!("neoforge-{loader_version}"),
             Self::Forge => format!("{mc_version}-forge-{loader_version}"),
         }
@@ -193,6 +197,10 @@ pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
 const NEOFORGE_LIST: &str =
     "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
 const NEOFORGE_MAVEN: &str = "https://maven.neoforged.net/releases/net/neoforged/neoforge";
+/// NeoForge fuer 1.20.1 liegt noch unter dem alten Forge-Namen.
+const NEOFORGE_LEGACY_LIST: &str =
+    "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/forge";
+const NEOFORGE_LEGACY_MAVEN: &str = "https://maven.neoforged.net/releases/net/neoforged/forge";
 const FORGE_LIST: &str = "https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json";
 const FORGE_PROMOS: &str = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
 const FORGE_MAVEN: &str = "https://maven.minecraftforge.net/net/minecraftforge/forge";
@@ -217,6 +225,13 @@ fn neoforge_prefix(mc_version: &str) -> Option<String> {
         teile.push("0");
     }
     Some(format!("{}.", teile.join(".")))
+}
+
+/// Die erste NeoForge-Generation (47.1.x) gab es nur fuer 1.20.1, als
+/// `net.neoforged:forge` mit Forge-Benennung -- Modpacks nennen sie trotzdem
+/// `neoforge-47.1.106`.
+fn neoforge_legacy(mc_version: &str) -> bool {
+    mc_version == "1.20.1"
 }
 
 /// Zahlenfolge einer Fassung, damit 21.1.99 vor 21.1.268 einsortiert wird.
@@ -254,6 +269,14 @@ async fn installer_versions(kind: LoaderKind, mc_version: &str) -> Result<Vec<Lo
         LoaderKind::NeoForge => {
             #[derive(Deserialize)]
             struct Liste { versions: Vec<String> }
+            if neoforge_legacy(mc_version) {
+                let raw: Liste = http::get_json(NEOFORGE_LEGACY_LIST).await?;
+                raw.versions
+                    .into_iter()
+                    .map(|v| forge_short(&v, mc_version))
+                    .map(|v| { let stabil = !is_prerelease(&v); (v, stabil) })
+                    .collect()
+            } else {
             let Some(prefix) = neoforge_prefix(mc_version) else {
                 return Ok(Vec::new());
             };
@@ -263,6 +286,7 @@ async fn installer_versions(kind: LoaderKind, mc_version: &str) -> Result<Vec<Lo
                 .filter(|v| v.starts_with(&prefix))
                 .map(|v| { let stabil = !is_prerelease(&v); (v, stabil) })
                 .collect()
+            }
         }
         LoaderKind::Forge => {
             if !forge_supported(mc_version) {
@@ -310,6 +334,10 @@ async fn installer_versions(kind: LoaderKind, mc_version: &str) -> Result<Vec<Lo
 
 fn installer_url(kind: LoaderKind, mc_version: &str, loader_version: &str) -> String {
     match kind {
+        LoaderKind::NeoForge if neoforge_legacy(mc_version) => {
+            let full = format!("{mc_version}-{}", forge_short(loader_version, mc_version));
+            format!("{NEOFORGE_LEGACY_MAVEN}/{full}/forge-{full}-installer.jar")
+        }
         LoaderKind::NeoForge => format!(
             "{NEOFORGE_MAVEN}/{loader_version}/neoforge-{loader_version}-installer.jar"
         ),
@@ -413,6 +441,19 @@ async fn install_with_installer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neoforge_fuer_1_20_1_nutzt_den_alten_forge_namen() {
+        // Gemeldet 28.11.: CurseForge-Paket mit "neoforge-47.1.106" lief auf 404.
+        assert_eq!(
+            installer_url(LoaderKind::NeoForge, "1.20.1", "47.1.106"),
+            "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-47.1.106/forge-1.20.1-47.1.106-installer.jar"
+        );
+        // So heisst die Version laut version.json im echten Installer.
+        assert_eq!(LoaderKind::NeoForge.version_id("47.1.106", "1.20.1"), "1.20.1-forge-47.1.106");
+        assert_eq!(LoaderKind::NeoForge.version_id("1.20.1-47.1.106", "1.20.1"), "1.20.1-forge-47.1.106");
+        assert_eq!(LoaderKind::NeoForge.version_id("21.1.77", "1.21.1"), "neoforge-21.1.77");
+    }
 
     #[test]
     fn versions_ids_folgen_der_ueblichen_benennung() {

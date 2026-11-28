@@ -10,7 +10,7 @@ import "./create.css";
 const LOADERS: { value: Loader; label: string; detail: string }[] = [
   { value: "fabric",  label: "Fabric",  detail: "Größte Mod-Auswahl, kurz nach jeder neuen Version verfügbar." },
   { value: "quilt",   label: "Quilt",   detail: "Abspaltung von Fabric. Nimmt die meisten Fabric-Mods an." },
-  { value: "neoforge", label: "NeoForge", detail: "Nachfolger von Forge, für große Mods und Modpacks ab 1.20.2." },
+  { value: "neoforge", label: "NeoForge", detail: "Nachfolger von Forge, für große Mods und Modpacks ab 1.20.1." },
   { value: "forge",   label: "Forge",   detail: "Der Klassiker. Installation dauert etwas länger (ab 1.13)." },
   { value: "vanilla", label: "Ohne",    detail: "Reines Minecraft. Mods lassen sich später nicht nachrüsten." },
 ];
