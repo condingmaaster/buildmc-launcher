@@ -798,6 +798,17 @@ pub async fn delete_pack_file(instance_id: String, kind: String, file: String) -
 }
 
 #[tauri::command]
+pub async fn storage_usage(instance_id: String) -> Result<Vec<crate::storage::StorageEntry>> {
+    blocking(move || crate::storage::usage(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn clean_storage(instance_id: String, folder: String) -> Result<u64> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::storage::clean(&instance_id, &folder)).await
+}
+
+#[tauri::command]
 pub async fn list_screenshots(instance_id: String) -> Result<Vec<crate::screenshot::Screenshot>> {
     blocking(move || crate::screenshot::list(&instance_id)).await
 }

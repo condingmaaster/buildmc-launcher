@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModProblem, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModProblem, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "screenshots" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "speicher" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -77,6 +77,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "leistung",       label: "Leistung", icon: "chip" },
             { value: "welten",         label: "Welten", icon: "folder" },
             { value: "pakete",        label: "Pakete", icon: "grid" },
+            { value: "speicher",      label: "Speicher", icon: "chip" },
             { value: "screenshots",   label: "Screenshots", icon: "camera" },
             { value: "sicherungen",    label: "Sicherungen", icon: "camera" },
             { value: "einstellungen",  label: "Einstellungen", icon: "gear" },
@@ -91,6 +92,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "leistung"      && <Performance id={id} running={running} />}
         {tab === "welten"        && <Worlds id={id} running={running} notify={notify} />}
         {tab === "pakete"        && <Packs id={id} running={running} notify={notify} />}
+        {tab === "speicher"      && <Storage id={id} running={running} notify={notify} />}
         {tab === "screenshots"   && <Screenshots id={id} notify={notify} />}
         {tab === "sicherungen"   && <Snapshots id={id} notify={notify} />}
         {tab === "einstellungen" && <InstanceSettings id={id} />}
@@ -539,6 +541,69 @@ function Packs({ id, running, notify }: { id: string; running: boolean; notify: 
       {running && <p className="pane__lead">Die Instanz läuft – Löschen ist gesperrt.</p>}
       {lists && section("Ressourcenpakete", lists.resource, "Keine Ressourcenpakete installiert.")}
       {lists && section("Shader", lists.shader, "Keine Shaderpakete installiert.")}
+    </section>
+  );
+}
+
+/* ---- Speicher ---------------------------------------------------------- */
+
+const FOLDER_LABEL: Record<string, string> = {
+  mods: "Mods", saves: "Welten", resourcepacks: "Ressourcenpakete", shaderpacks: "Shader",
+  logs: "Protokolle", "crash-reports": "Absturzberichte", screenshots: "Screenshots",
+  config: "Konfiguration", "": "Lose Dateien",
+};
+
+function Storage({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const [rows, setRows] = useState<StorageEntry[] | null>(null);
+
+  const load = () => {
+    void api.storage.usage(id).then(setRows).catch(() => setRows([]));
+  };
+  useEffect(load, [id]);
+
+  async function clean(e: StorageEntry) {
+    try {
+      const freed = await api.storage.clean(id, e.folder);
+      notify({ kind: "ok", title: "Aufgeräumt", detail: `${bytes(freed)} freigegeben` });
+    } catch (err) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(err) });
+    } finally {
+      load();
+    }
+  }
+
+  const total = (rows ?? []).reduce((a, r) => a + r.size_bytes, 0);
+  const cleanable = (rows ?? []).filter((r) => r.cleanable).reduce((a, r) => a + r.size_bytes, 0);
+
+  return (
+    <section className="pane">
+      <div className="pane__bar">
+        <p className="pane__lead">
+          Belegter Platz dieser Instanz: {bytes(total)}
+          {cleanable > 0 ? `, davon ${bytes(cleanable)} gefahrlos aufräumbar.` : "."}
+        </p>
+        <Button size="sm" icon="folder" onClick={() => void api.instances.openFolder(id)}>Ordner öffnen</Button>
+      </div>
+      {running && <p className="pane__lead">Die Instanz läuft – Aufräumen ist gesperrt.</p>}
+      {rows && !rows.length && <p className="mod__file">Noch nichts gespeichert.</p>}
+      <ul className="snaps">
+        {(rows ?? []).map((r) => (
+          <li className="snap" key={r.folder || "_lose"}>
+            <Icon name="folder" size={16} />
+            <div className="mod__id">
+              <span className="mod__name u-truncate">{FOLDER_LABEL[r.folder] ?? r.folder}</span>
+              <span className="mod__file">
+                {bytes(r.size_bytes)} · {num(r.files)} Dateien{total > 0 ? ` · ${Math.round((r.size_bytes / total) * 100)} %` : ""}
+              </span>
+            </div>
+            {r.cleanable && (
+              <Button size="sm" icon="trash" disabled={running || r.size_bytes === 0} onClick={() => void clean(r)}>
+                Aufräumen
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -294,6 +294,15 @@ export interface PackFile {
   active: boolean;
 }
 
+export interface StorageEntry {
+  /** Ordnername im Spielverzeichnis; leer = lose Dateien. */
+  folder: string;
+  size_bytes: number;
+  files: number;
+  /** Logs, Absturzberichte, Cache – ohne Datenverlust leerbar. */
+  cleanable: boolean;
+}
+
 export interface Screenshot {
   file: string;
   size_bytes: number;

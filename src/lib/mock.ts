@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, PackFile, Screenshot, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, PackFile, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -792,6 +792,15 @@ const handlers: Record<string, (a: any) => unknown> = {
     const i = PACKS.findIndex((p) => p.kind === kind && p.file === file);
     if (i >= 0) PACKS.splice(i, 1);
   },
+  storage_usage: (): StorageEntry[] => STORAGE.map((e) => ({ ...e })).sort((a, b) => b.size_bytes - a.size_bytes),
+  clean_storage: ({ folder }: { folder: string }): number => {
+    const e = STORAGE.find((x) => x.folder === folder && x.cleanable);
+    if (!e) throw new Error("Dieser Ordner darf nicht aufgeräumt werden");
+    const freed = e.size_bytes;
+    e.size_bytes = 0;
+    e.files = 0;
+    return freed;
+  },
   list_screenshots: (): Screenshot[] => SHOTS.map((x) => ({ ...x })),
   screenshot_preview: ({ file }: { file: string }): string => {
     const hue = (file.length * 47) % 360;
@@ -820,6 +829,14 @@ const PACKS: PackFile[] = [
   { file: "Faithful 64x.zip", kind: "resource", size_bytes: 48_000_000, modified: 1_795_000_000, active: true },
   { file: "Fresh Animations.zip", kind: "resource", size_bytes: 9_000_000, modified: 1_794_000_000, active: false },
   { file: "BSL Shaders.zip", kind: "shader", size_bytes: 1_200_000, modified: 1_795_500_000, active: true },
+];
+const STORAGE: StorageEntry[] = [
+  { folder: "mods", size_bytes: 210_000_000, files: 64, cleanable: false },
+  { folder: "saves", size_bytes: 180_000_000, files: 1200, cleanable: false },
+  { folder: "resourcepacks", size_bytes: 57_000_000, files: 2, cleanable: false },
+  { folder: "logs", size_bytes: 34_000_000, files: 41, cleanable: true },
+  { folder: "crash-reports", size_bytes: 600_000, files: 3, cleanable: true },
+  { folder: "", size_bytes: 12_000, files: 6, cleanable: false },
 ];
 const SHOTS: Screenshot[] = [
   { file: "2026-11-27_20.14.03.png", size_bytes: 2_400_000, modified: 1_795_900_000 },

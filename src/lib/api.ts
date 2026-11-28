@@ -9,7 +9,7 @@
 
 import { call, on } from "./bridge";
 import type {
-  ModProblem, PackFile, Screenshot,
+  ModProblem, PackFile, Screenshot, StorageEntry,
   Account, AiLogEvent, AiModel, AiStatus, AssistantSession, BedrockInstance, BedrockStatus,
   BedrockVersion, ConflictExplanation, Config,
   CrashDiagnosis, DeviceLoginPoll,
@@ -83,6 +83,11 @@ export const packFiles = {
   list:   (instanceId: string, kind: "resource" | "shader") => call<PackFile[]>("list_pack_files", { instanceId, kind }),
   remove: (instanceId: string, kind: "resource" | "shader", file: string) =>
             call<void>("delete_pack_file", { instanceId, kind, file }),
+};
+
+export const storage = {
+  usage: (instanceId: string) => call<StorageEntry[]>("storage_usage", { instanceId }),
+  clean: (instanceId: string, folder: string) => call<number>("clean_storage", { instanceId, folder }),
 };
 
 export const screenshots = {
