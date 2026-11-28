@@ -567,6 +567,7 @@ function worldInfoLine(i: WorldInfo): string {
 }
 
 function Worlds({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const startInstance = useApp((s) => s.startInstance);
   const [list, setList] = useState<World[] | null>(null);
   const [backups, setBackups] = useState<WorldBackup[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -639,6 +640,12 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
                 </span>
               )}
             </div>
+            {w.valid && (
+              <Button size="sm" icon="play" disabled={running}
+                      onClick={() => void startInstance(id, { kind: "world", folder: w.folder })}>
+                Spielen
+              </Button>
+            )}
             {w.valid && (
               <Button size="sm" icon="list" onClick={() => void toggleInfo(w.folder)}>
                 {infos[w.folder] ? "Weniger" : "Info"}
@@ -949,6 +956,7 @@ const FOLDER_LABEL: Record<string, string> = {
 };
 
 function ServerList({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const startInstance = useApp((s) => s.startInstance);
   const [rows, setRows] = useState<InstServer[] | null>(null);
   const [name, setName] = useState("");
   const [ip, setIp] = useState("");
@@ -1008,6 +1016,8 @@ function ServerList({ id, running, notify }: { id: string; running: boolean; not
               <span className="mod__name u-truncate">{s.name}{s.hidden ? " (ausgeblendet)" : ""}</span>
               <span className="mod__file">{s.ip}{status[s.ip] ? ` · ${status[s.ip]}` : ""}</span>
             </div>
+            <Button size="sm" icon="play" disabled={running}
+                    onClick={() => void startInstance(id, { kind: "server", address: s.ip })}>Beitreten</Button>
             <Button size="sm" onClick={() => void ping(s)}>Prüfen</Button>
             <Button size="sm" disabled={running || i === 0} onClick={() => void run(() => api.instServers.shift(id, i, true))}>↑</Button>
             <Button size="sm" disabled={running || i === (rows?.length ?? 0) - 1} onClick={() => void run(() => api.instServers.shift(id, i, false))}>↓</Button>
