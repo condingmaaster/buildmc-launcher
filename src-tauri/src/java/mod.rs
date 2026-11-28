@@ -202,6 +202,14 @@ pub fn pick(required_major: u32, explicit: Option<&str>) -> Result<JavaInfo> {
         .ok_or(Error::NoJava(required_major))
 }
 
+/// Genau die verlangte Hauptversion, ohne Ausweichen nach oben.
+pub fn pick_exact(major: u32) -> Result<JavaInfo> {
+    discover()
+        .into_iter()
+        .find(|j| j.major == major)
+        .ok_or(Error::NoJava(major))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{major_of, property};

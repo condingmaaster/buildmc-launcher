@@ -207,13 +207,30 @@ pub fn jvm_flags_from_config(config: &crate::store::Config, java_major: u32) -> 
 pub fn resolve_java(instance: &InstanceConfig, config: &crate::store::Config, info: &VersionInfo)
     -> Result<crate::java::JavaInfo>
 {
-    let explicit = instance
-        .java_path_override
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| Some(config.java_path.as_str()).filter(|s| !s.trim().is_empty()));
+    let required = info.required_java();
+    if let Some(p) = instance.java_path_override.as_deref().filter(|s| !s.trim().is_empty()) {
+        return crate::java::pick(required, Some(p));
+    }
+    let global = Some(config.java_path.as_str()).filter(|s| !s.trim().is_empty());
 
-    crate::java::pick(info.required_java(), explicit)
+    // Forge/NeoForge bringen ein eigenes, altes Mixin mit, das Klassen
+    // neuerer Java-Fassungen nicht lesen kann (28.11.: Forge 1.20.1 mit dem
+    // global eingestellten Java 25 -> "Unsupported class file major version
+    // 69"). Dort zaehlt deshalb genau die verlangte Fassung; fehlt sie, wird
+    // sie geladen. Nur ein Pfad je Instanz geht weiterhin vor.
+    let streng = matches!(
+        instance.profile_kind(),
+        Some(crate::loader::LoaderKind::Forge | crate::loader::LoaderKind::NeoForge)
+    );
+    if streng {
+        if let Some(j) = global.and_then(|p| crate::java::probe(std::path::Path::new(p)).ok()) {
+            if j.major == required {
+                return Ok(j);
+            }
+        }
+        return crate::java::pick_exact(required);
+    }
+    crate::java::pick(required, global)
 }
 
 /// Prueft, ob das Spielverzeichnis bereit ist.
