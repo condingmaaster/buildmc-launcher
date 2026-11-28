@@ -121,6 +121,7 @@ pub fn run() {
             commands::delete_world_backup,
             commands::duplicate_world,
             commands::delete_world,
+            commands::check_mods,
             commands::list_pack_files,
             commands::delete_pack_file,
             commands::list_screenshots,

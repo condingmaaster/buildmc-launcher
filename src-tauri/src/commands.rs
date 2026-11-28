@@ -781,6 +781,11 @@ pub async fn delete_world(instance_id: String, folder: String) -> Result<crate::
 }
 
 #[tauri::command]
+pub async fn check_mods(instance_id: String) -> Result<Vec<crate::mods::check::ModProblem>> {
+    blocking(move || crate::mods::check::check(&instance_id)).await
+}
+
+#[tauri::command]
 pub async fn list_pack_files(instance_id: String, kind: String) -> Result<Vec<crate::packfiles::PackFile>> {
     blocking(move || crate::packfiles::list(&instance_id, &kind)).await
 }

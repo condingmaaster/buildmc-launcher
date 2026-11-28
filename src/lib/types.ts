@@ -278,6 +278,13 @@ export interface World {
   valid: boolean;
 }
 
+export interface ModProblem {
+  kind: "missing_dependency" | "duplicate" | "wrong_loader";
+  filename: string;
+  name: string;
+  message: string;
+}
+
 export interface PackFile {
   file: string;
   kind: "resource" | "shader";

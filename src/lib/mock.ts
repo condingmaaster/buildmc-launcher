@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, PackFile, Screenshot, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, PackFile, Screenshot, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -783,6 +783,10 @@ const handlers: Record<string, (a: any) => unknown> = {
     WORLD_BACKUPS.unshift(b);
     return b;
   },
+  check_mods: (): ModProblem[] => [
+    { kind: "missing_dependency", filename: "sodium-extra-0.6.0.jar", name: "Sodium Extra",
+      message: "Braucht „sodium“, das nicht installiert ist" },
+  ],
   list_pack_files: ({ kind }: { kind: string }): PackFile[] => PACKS.filter((p) => p.kind === kind).map((p) => ({ ...p })),
   delete_pack_file: ({ kind, file }: { kind: string; file: string }) => {
     const i = PACKS.findIndex((p) => p.kind === kind && p.file === file);

@@ -270,3 +270,7 @@
 .shotview__box img { max-width: 100%; max-height: calc(100vh - 140px); object-fit: contain; border-radius: 8px; }
 .shotview__bar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; color: #fff; }
 .shotview__bar .mod__file { margin-right: auto; color: inherit; }
+
+/* Mod-Pruefung */
+.modcheck { padding: 10px 12px; border-radius: 8px; background: rgba(127, 127, 127, .12); margin-bottom: 10px; }
+.modcheck__list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }

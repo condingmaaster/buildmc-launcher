@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModProblem, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
 type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "screenshots" | "sicherungen" | "einstellungen";
@@ -104,6 +104,19 @@ export function InstanceDetail({ id }: { id: string }) {
 function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
   const [mods, setMods] = useState<InstalledMod[] | null>(null);
   const [filter, setFilter] = useState("");
+  const [problems, setProblems] = useState<ModProblem[] | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  async function runCheck() {
+    setChecking(true);
+    try {
+      setProblems(await api.modCheck.run(id));
+    } catch (e) {
+      notify({ kind: "risk", title: "Prüfung fehlgeschlagen", detail: String(e) });
+    } finally {
+      setChecking(false);
+    }
+  }
 
   const go = useApp((s) => s.go);
   const load = () => void api.mods.installed(id).then(setMods);
@@ -131,6 +144,7 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
                value={filter} onChange={(e) => setFilter(e.target.value)}
                aria-label="Mods filtern" />
         <Button size="sm" icon="plus" onClick={add}>Hinzufügen</Button>
+        <Button size="sm" icon="check" busy={checking} onClick={() => void runCheck()}>Prüfen</Button>
         {outdated.length > 0 && (
           <Button tone="primary" size="sm" icon="refresh"
                   onClick={() => void api.mods.updateAll(id).then(() => {
@@ -141,6 +155,29 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
           </Button>
         )}
       </div>
+
+      {problems && (
+        <div className="modcheck" role="status">
+          {problems.length === 0 ? (
+            <p className="mod__file">Alles in Ordnung: keine fehlenden Abhängigkeiten, keine doppelten Mods, kein falscher Loader.</p>
+          ) : (
+            <>
+              <p className="pane__lead">{problems.length} Auffälligkeit{problems.length === 1 ? "" : "en"} gefunden:</p>
+              <ul className="modcheck__list">
+                {problems.map((p, i) => (
+                  <li key={`${p.kind}:${p.filename}:${i}`}>
+                    <Badge tone={p.kind === "duplicate" ? "warn" : "risk"}>
+                      {p.kind === "missing_dependency" ? "Fehlt" : p.kind === "duplicate" ? "Doppelt" : "Loader"}
+                    </Badge>{" "}
+                    <strong>{p.name}</strong> – {p.message}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="mod__file">Geprüft werden nur aktivierte Mods; Versionsbereiche werden nicht verglichen.</p>
+        </div>
+      )}
 
       <ul className="modlist u-stagger">
         {shown.map((m) => (
