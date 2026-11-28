@@ -285,6 +285,14 @@ export interface ModProblem {
   message: string;
 }
 
+export interface ConfigFile {
+  /** Relativ zum Spielverzeichnis, mit / getrennt. */
+  path: string;
+  size_bytes: number;
+  modified: number;
+  has_backup: boolean;
+}
+
 export interface PackFile {
   file: string;
   kind: "resource" | "shader";

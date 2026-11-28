@@ -29,6 +29,7 @@ pub mod server;
 pub mod snapshot;
 pub mod store;
 pub mod update;
+pub mod configfiles;
 pub mod packfiles;
 pub mod storage;
 pub mod screenshot;
@@ -125,6 +126,10 @@ pub fn run() {
             commands::check_mods,
             commands::list_pack_files,
             commands::delete_pack_file,
+            commands::list_config_files,
+            commands::read_config_file,
+            commands::write_config_file,
+            commands::restore_config_file,
             commands::storage_usage,
             commands::clean_storage,
             commands::list_screenshots,

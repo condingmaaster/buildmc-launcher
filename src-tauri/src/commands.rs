@@ -798,6 +798,28 @@ pub async fn delete_pack_file(instance_id: String, kind: String, file: String) -
 }
 
 #[tauri::command]
+pub async fn list_config_files(instance_id: String) -> Result<Vec<crate::configfiles::ConfigFile>> {
+    blocking(move || crate::configfiles::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn read_config_file(instance_id: String, path: String) -> Result<String> {
+    blocking(move || crate::configfiles::read(&instance_id, &path)).await
+}
+
+#[tauri::command]
+pub async fn write_config_file(instance_id: String, path: String, content: String) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::configfiles::write(&instance_id, &path, &content)).await
+}
+
+#[tauri::command]
+pub async fn restore_config_file(instance_id: String, path: String) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::configfiles::restore(&instance_id, &path)).await
+}
+
+#[tauri::command]
 pub async fn storage_usage(instance_id: String) -> Result<Vec<crate::storage::StorageEntry>> {
     blocking(move || crate::storage::usage(&instance_id)).await
 }

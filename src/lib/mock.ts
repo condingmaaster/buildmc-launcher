@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, PackFile, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, ConfigFile, PackFile, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -792,6 +792,25 @@ const handlers: Record<string, (a: any) => unknown> = {
     const i = PACKS.findIndex((p) => p.kind === kind && p.file === file);
     if (i >= 0) PACKS.splice(i, 1);
   },
+  list_config_files: (): ConfigFile[] =>
+    Object.keys(CONFIGS).sort().map((path) => ({
+      path, size_bytes: (CONFIGS[path] ?? "").length, modified: 1_795_900_000, has_backup: path in CONFIG_BAK,
+    })),
+  read_config_file: ({ path }: { path: string }): string => {
+    if (!(path in CONFIGS)) throw new Error("Diese Datei gibt es nicht");
+    return CONFIGS[path] ?? "";
+  },
+  write_config_file: ({ path, content }: { path: string; content: string }) => {
+    if (!(path in CONFIGS)) throw new Error("Diese Datei gibt es nicht");
+    if (CONFIGS[path] !== content) CONFIG_BAK[path] = CONFIGS[path] ?? "";
+    CONFIGS[path] = content;
+  },
+  restore_config_file: ({ path }: { path: string }) => {
+    if (!(path in CONFIG_BAK)) throw new Error("Es gibt keine Sicherung");
+    const alt = CONFIG_BAK[path] ?? "";
+    CONFIG_BAK[path] = CONFIGS[path] ?? "";
+    CONFIGS[path] = alt;
+  },
   storage_usage: (): StorageEntry[] => STORAGE.map((e) => ({ ...e })).sort((a, b) => b.size_bytes - a.size_bytes),
   clean_storage: ({ folder }: { folder: string }): number => {
     const e = STORAGE.find((x) => x.folder === folder && x.cleanable);
@@ -830,6 +849,12 @@ const PACKS: PackFile[] = [
   { file: "Fresh Animations.zip", kind: "resource", size_bytes: 9_000_000, modified: 1_794_000_000, active: false },
   { file: "BSL Shaders.zip", kind: "shader", size_bytes: 1_200_000, modified: 1_795_500_000, active: true },
 ];
+const CONFIGS: Record<string, string> = {
+  "options.txt": "version:3955\nfov:0.0\nrenderDistance:12\nmaxFps:120\n",
+  "config/sodium-options.json": '{\n  "quality": { "weather_quality": "DEFAULT" }\n}\n',
+  "config/lithium.properties": "mixin.ai.pathing=true\n",
+};
+const CONFIG_BAK: Record<string, string> = {};
 const STORAGE: StorageEntry[] = [
   { folder: "mods", size_bytes: 210_000_000, files: 64, cleanable: false },
   { folder: "saves", size_bytes: 180_000_000, files: 1200, cleanable: false },

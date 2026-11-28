@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModProblem, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModProblem, ConfigFile, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "speicher" | "screenshots" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "konfig" | "speicher" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -77,6 +77,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "leistung",       label: "Leistung", icon: "chip" },
             { value: "welten",         label: "Welten", icon: "folder" },
             { value: "pakete",        label: "Pakete", icon: "grid" },
+            { value: "konfig",         label: "Konfig", icon: "gear" },
             { value: "speicher",      label: "Speicher", icon: "chip" },
             { value: "screenshots",   label: "Screenshots", icon: "camera" },
             { value: "sicherungen",    label: "Sicherungen", icon: "camera" },
@@ -92,6 +93,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "leistung"      && <Performance id={id} running={running} />}
         {tab === "welten"        && <Worlds id={id} running={running} notify={notify} />}
         {tab === "pakete"        && <Packs id={id} running={running} notify={notify} />}
+        {tab === "konfig"        && <ConfigEditor id={id} running={running} notify={notify} />}
         {tab === "speicher"      && <Storage id={id} running={running} notify={notify} />}
         {tab === "screenshots"   && <Screenshots id={id} notify={notify} />}
         {tab === "sicherungen"   && <Snapshots id={id} notify={notify} />}
@@ -604,6 +606,111 @@ function Storage({ id, running, notify }: { id: string; running: boolean; notify
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/* ---- Konfigurationsdateien ------------------------------------------------ */
+
+function ConfigEditor({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const [files, setFiles] = useState<ConfigFile[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [saved, setSaved] = useState("");
+  const [filter, setFilter] = useState("");
+
+  const load = () => {
+    void api.configFiles.list(id).then(setFiles).catch(() => setFiles([]));
+  };
+  useEffect(load, [id]);
+
+  async function openFile(path: string) {
+    if (open && text !== saved && !window.confirm("Ungespeicherte Änderungen verwerfen?")) return;
+    try {
+      const t = await api.configFiles.read(id, path);
+      setOpen(path);
+      setText(t);
+      setSaved(t);
+    } catch (e) {
+      notify({ kind: "risk", title: "Datei nicht lesbar", detail: String(e) });
+    }
+  }
+
+  async function save() {
+    if (!open) return;
+    try {
+      await api.configFiles.write(id, open, text);
+      setSaved(text);
+      notify({ kind: "ok", title: "Gespeichert", detail: "Die alte Fassung bleibt als Sicherung erhalten." });
+    } catch (e) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
+    } finally {
+      load();
+    }
+  }
+
+  async function restore() {
+    if (!open) return;
+    try {
+      await api.configFiles.restore(id, open);
+      const t = await api.configFiles.read(id, open);
+      setText(t);
+      setSaved(t);
+      notify({ kind: "ok", title: "Frühere Fassung wiederhergestellt" });
+    } catch (e) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
+    } finally {
+      load();
+    }
+  }
+
+  const current = files?.find((f) => f.path === open);
+  const shown = (files ?? []).filter((f) => f.path.toLowerCase().includes(filter.trim().toLowerCase()));
+  const dirty = open !== null && text !== saved;
+
+  return (
+    <section className="pane">
+      <p className="pane__lead">
+        Einstellungsdateien der Mods und die options.txt. Beim Speichern bleibt die vorherige Fassung als Sicherung erhalten.
+      </p>
+      {running && <p className="pane__lead">Die Instanz läuft – Speichern ist gesperrt.</p>}
+      {open ? (
+        <>
+          <div className="pane__bar">
+            <span className="mod__name u-truncate">{open}{dirty ? " •" : ""}</span>
+            <Button size="sm" onClick={() => { if (!dirty || window.confirm("Ungespeicherte Änderungen verwerfen?")) setOpen(null); }}>
+              Zur Liste
+            </Button>
+            {current?.has_backup && (
+              <Button size="sm" disabled={running} onClick={() => void restore()}>Vorherige Fassung</Button>
+            )}
+            <Button size="sm" icon="check" disabled={running || !dirty} onClick={() => void save()}>Speichern</Button>
+          </div>
+          <textarea className="input" rows={22} spellCheck={false} value={text}
+                    style={{ fontFamily: "monospace", width: "100%", whiteSpace: "pre" }}
+                    onChange={(e) => setText(e.target.value)} aria-label={`Inhalt von ${open}`} />
+        </>
+      ) : (
+        <>
+          <input className="input" placeholder="Datei suchen …" value={filter}
+                 onChange={(e) => setFilter(e.target.value)} aria-label="Konfigurationsdatei suchen" />
+          {files && !files.length && (
+            <p className="mod__file">Noch keine Konfigurationsdateien – sie entstehen, wenn die Instanz einmal gestartet wurde.</p>
+          )}
+          <ul className="snaps">
+            {shown.map((f) => (
+              <li className="snap" key={f.path}>
+                <Icon name="gear" size={16} />
+                <div className="mod__id">
+                  <span className="mod__name u-truncate">{f.path}</span>
+                  <span className="mod__file">{bytes(f.size_bytes)}{f.has_backup ? " · mit Sicherung" : ""}</span>
+                </div>
+                <Button size="sm" onClick={() => void openFile(f.path)}>Öffnen</Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }
