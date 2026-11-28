@@ -6,6 +6,9 @@ import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Segmented } from "../components/ui";
 import { ago, compact } from "../lib/format";
 import type { AiStatus, Instance, ModVersion, ProjectType, SearchIntent, SearchResult } from "../lib/types";
+import { DiscoverHome } from "./discover/DiscoverHome";
+import { ProjectBody } from "./discover/ProjectBody";
+import { installOnTrial } from "./discover/trials";
 import "./browse.css";
 
 /* Modrinth und CurseForge liefern beide 20 Treffer je Seite -- beide
@@ -63,6 +66,15 @@ export function Browse({ target: start }: { target?: string } = {}) {
   const [loading, setLoading] = useState(false);
   const [installing, setInstalling] = useState<string | null>(null);
   const [selected, setSelected] = useState<SearchResult | null>(null);
+  /* Startseite oder Trefferliste: die Liste zeigt sich, sobald gesucht
+     wird oder eine Reihe "Alle" geoeffnet hat. */
+  const [listMode, setListMode] = useState(false);
+  /* Projekt-IDs der Zielinstanz -- fuer "installiert" und die Vorschlaege. */
+  const [installedIds, setInstalledIds] = useState<Set<string>>(new Set());
+  /* Sammelliste: vorgemerkte Treffer, die in einem Rutsch installiert werden. */
+  const [queue, setQueue] = useState<SearchResult[]>([]);
+  const [queueRun, setQueueRun] = useState<{ done: number; total: number } | null>(null);
+  const [trialsVersion, setTrialsVersion] = useState(0);
 
   /* Die Assistenz hat ein eigenes Feld. Sie deutet eine Absicht und setzt
      daraus Suchbegriff und Filter -- gesucht wird danach ganz normal bei
@@ -76,6 +88,16 @@ export function Browse({ target: start }: { target?: string } = {}) {
   useEffect(() => { void api.ai.status().then(setAi).catch(() => setAi(null)); }, []);
 
   const inst = instances.find((i) => i.id === target);
+  const showList = !!query.trim() || !!intent || listMode;
+
+  function refreshInstalled() {
+    if (!target) { setInstalledIds(new Set()); return; }
+    void api.mods.installed(target)
+      .then((m) => setInstalledIds(new Set(m.map((x) => x.project_id).filter((x): x is string => !!x))))
+      .catch(() => setInstalledIds(new Set()));
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(refreshInstalled, [target]);
   /* Ein Modpack wird eine eigene Instanz -- das Ziel spielt fuer die Suche keine Rolle. */
   const alle = scope === "alle" || type === "modpack";
   const mcFilter = alle ? null : inst?.mc_version ?? null;
@@ -92,6 +114,7 @@ export function Browse({ target: start }: { target?: string } = {}) {
   const timer = useRef<number>();
   useEffect(() => {
     window.clearTimeout(timer.current);
+    if (!showList) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
     timer.current = window.setTimeout(() => {
@@ -102,7 +125,7 @@ export function Browse({ target: start }: { target?: string } = {}) {
         .finally(() => { if (!cancelled) setLoading(false); });
     }, 280);
     return () => { cancelled = true; window.clearTimeout(timer.current); };
-  }, [query, type, mcFilter, loaderFilter, page, sort]);
+  }, [query, type, mcFilter, loaderFilter, page, sort, showList]);
 
   async function install(r: SearchResult, ziel?: Instance, fassung?: string) {
     if (r.project_type === "modpack") return installPack(r, fassung);
@@ -145,6 +168,7 @@ export function Browse({ target: start }: { target?: string } = {}) {
       await api.mods.install(inst.id, best.version_id, r.provider);
       notify({ kind: "ok", title: `${r.title} installiert`,
                detail: `in ${inst.name}` });
+      if (inst.id === target) refreshInstalled();
     } catch (e) {
       notify({ kind: "risk", title: "Installation fehlgeschlagen", detail: String(e) });
     } finally {
@@ -203,7 +227,117 @@ export function Browse({ target: start }: { target?: string } = {}) {
     }
   }
 
+  /** Installiert und merkt sich die neuen Dateien, damit man die Mod
+      spaeter mit einem Klick wieder los wird. */
+  async function tryOut(r: SearchResult, ziel?: Instance, fassung?: string) {
+    const z = ziel ?? inst;
+    if (!z) return;
+    const trial = await installOnTrial(z.id, z.name, r.title, r.icon_url, () => install(r, z, fassung))
+      .catch(() => null);
+    if (trial) {
+      setTrialsVersion((v) => v + 1);
+      notify({ kind: "info", title: `${r.title} läuft auf Probe`,
+               detail: "Unter Entdecken → Auf Probe behalten oder spurlos entfernen." });
+    } else {
+      notify({ kind: "info", title: `${r.title}: keine Probe angelegt`,
+               detail: "Es kam keine neue Datei dazu – die Mod war schon drin oder die Installation ist gescheitert." });
+    }
+  }
+
+  async function watch(r: SearchResult, ziel?: Instance) {
+    const z = ziel ?? inst;
+    if (!z) return;
+    await api.discover.watch({
+      provider: r.provider, project_id: r.project_id, title: r.title, icon_url: r.icon_url,
+      instance_id: z.id, mc_version: z.mc_version,
+      loader: r.project_type === "shader" ? "iris" : z.loader === "buildmc" ? "fabric" : z.loader,
+      ready_version: null,
+    });
+    setTrialsVersion((v) => v + 1);
+    notify({ kind: "ok", title: `Wecker für ${r.title} gestellt`,
+             detail: `Der Launcher meldet sich, sobald es eine Fassung für ${z.mc_version} gibt.` });
+  }
+
+  function toggleQueue(r: SearchResult) {
+    setQueue((q) => q.some((x) => x.project_id === r.project_id)
+      ? q.filter((x) => x.project_id !== r.project_id) : [...q, r]);
+  }
+
+  async function runQueue() {
+    const list = queue;
+    setQueueRun({ done: 0, total: list.length });
+    for (const [i, r] of list.entries()) {
+      await install(r);
+      setQueueRun({ done: i + 1, total: list.length });
+    }
+    setQueue([]);
+    setQueueRun(null);
+  }
+
   const empty = !loading && !results.length;
+
+  function card(r: SearchResult, reason?: string) {
+    const installed = installedIds.has(r.project_id) && type !== "modpack";
+    const queued = queue.some((x) => x.project_id === r.project_id);
+    const unfit = type !== "modpack" && inst && !fits(r, inst.mc_version, inst.loader);
+    return (
+      <article className={`card${installed ? " is-installed" : ""}${queued ? " is-queued" : ""}`}
+               key={`${r.provider}-${r.project_id}`}>
+        <div className="card__top">
+          <ProjectIcon title={r.title} url={r.icon_url} size={42} />
+          <div className="card__id">
+            <h3 className="card__title u-truncate">{r.title}</h3>
+            {r.author && <span className="card__author u-truncate">von {r.author}</span>}
+          </div>
+          <Badge tone={r.provider === "modrinth" ? "ok" : "warn"}>
+            {r.provider === "modrinth" ? "Modrinth" : "CurseForge"}
+          </Badge>
+        </div>
+
+        {reason && <p className="card__reason"><Icon name="spark" size={12} />{reason}</p>}
+        <p className="card__desc u-clamp-2">{r.description}</p>
+
+        <div className="card__meta">
+          <span><Icon name="download" size={12} />{compact(r.downloads)}</span>
+          <span><Icon name="clock" size={12} />{ago(r.updated_at)}</span>
+          {r.server_side === "required" && <Badge>serverseitig</Badge>}
+          {installed && <Badge tone="ok">installiert</Badge>}
+          {alle && unfit && (
+            <Badge tone="warn" title={`Laut Portal nicht für ${inst?.name}`}>
+              nicht für {inst?.mc_version}
+            </Badge>
+          )}
+        </div>
+
+        <div className="card__actions">
+          {installed ? (
+            <Button tone="ghost" size="sm" icon="check" disabled>Installiert</Button>
+          ) : alle && unfit ? (
+            <Button tone="outline" size="sm" icon="clock" onClick={() => void watch(r)}
+                    title={`Melden, sobald es eine Fassung für ${inst?.mc_version} gibt`}>
+              Benachrichtigen
+            </Button>
+          ) : (
+            <Button tone="primary" size="sm" icon="download"
+                    busy={installing === r.project_id}
+                    onClick={() => void install(r)}>
+              Installieren
+            </Button>
+          )}
+          <Button tone="ghost" size="sm" onClick={() => setSelected(r)}>
+            Details
+          </Button>
+          {type !== "modpack" && !installed && (
+            <button className={`card__queue${queued ? " is-on" : ""}`} onClick={() => toggleQueue(r)}
+                    aria-label={queued ? "Von der Sammelliste nehmen" : "Auf die Sammelliste"}
+                    title={queued ? "Von der Sammelliste nehmen" : "Vormerken und später gesammelt installieren"}>
+              <Icon name={queued ? "check" : "plus"} size={15} />
+            </button>
+          )}
+        </div>
+      </article>
+    );
+  }
 
   return (
     <>
@@ -294,13 +428,25 @@ export function Browse({ target: start }: { target?: string } = {}) {
       )}
 
       <div className="browse u-scroll">
-        {loading && (
+        {!showList && (
+          <DiscoverHome inst={inst} type={type} installedIds={installedIds} card={card}
+                        onOpen={setSelected} trialsVersion={trialsVersion}
+                        onShowAll={(s) => { setSort(s); setListMode(true); }} />
+        )}
+
+        {showList && listMode && !query.trim() && !intent && (
+          <button className="browse__back" onClick={() => { setListMode(false); setSort("relevance"); }}>
+            <Icon name="chevron" size={14} /> Zur Startseite
+          </button>
+        )}
+
+        {showList && loading && (
           <div className="browse__grid">
             {Array.from({ length: 6 }, (_, i) => <div className="skel" key={i} />)}
           </div>
         )}
 
-        {empty && (
+        {showList && empty && (
           <Empty icon="compass" title="Keine Treffer"
                  detail={query
                    ? `Nichts gefunden für "${query}".`
@@ -308,47 +454,10 @@ export function Browse({ target: start }: { target?: string } = {}) {
                    : "Tippe, um Mods, Resourcepacks, Shader und Datapacks zu durchsuchen."} />
         )}
 
-        {!loading && results.length > 0 && (
+        {showList && !loading && results.length > 0 && (
           <>
           <div className="browse__grid u-stagger">
-            {results.map((r) => (
-              <article className="card" key={`${r.provider}-${r.project_id}`}>
-                <div className="card__top">
-                  <ProjectIcon title={r.title} url={r.icon_url} size={42} />
-                  <div className="card__id">
-                    <h3 className="card__title u-truncate">{r.title}</h3>
-                    <span className="card__author u-truncate">von {r.author}</span>
-                  </div>
-                  <Badge tone={r.provider === "modrinth" ? "ok" : "warn"}>
-                    {r.provider === "modrinth" ? "Modrinth" : "CurseForge"}
-                  </Badge>
-                </div>
-
-                <p className="card__desc u-clamp-2">{r.description}</p>
-
-                <div className="card__meta">
-                  <span><Icon name="download" size={12} />{compact(r.downloads)}</span>
-                  <span><Icon name="clock" size={12} />{ago(r.updated_at)}</span>
-                  {r.server_side === "required" && <Badge>serverseitig</Badge>}
-                  {alle && type !== "modpack" && inst && !fits(r, inst.mc_version, inst.loader) && (
-                    <Badge tone="warn" title={`Laut Portal nicht für ${inst.name}`}>
-                      nicht für {inst.mc_version}
-                    </Badge>
-                  )}
-                </div>
-
-                <div className="card__actions">
-                  <Button tone="primary" size="sm" icon="download"
-                          busy={installing === r.project_id}
-                          onClick={() => void install(r)}>
-                    Installieren
-                  </Button>
-                  <Button tone="ghost" size="sm" onClick={() => setSelected(r)}>
-                    Details
-                  </Button>
-                </div>
-              </article>
-            ))}
+            {results.map((r) => card(r))}
           </div>
 
           <nav className="browse__pager">
@@ -369,20 +478,41 @@ export function Browse({ target: start }: { target?: string } = {}) {
         )}
       </div>
 
+      {queue.length > 0 && (
+        <div className="qbar u-rise" role="region" aria-label="Sammelliste">
+          <div className="qbar__icons">
+            {queue.slice(0, 5).map((r) => <ProjectIcon key={r.project_id} title={r.title} url={r.icon_url} size={28} />)}
+          </div>
+          <div className="qbar__text">
+            <strong>{queue.length} vorgemerkt</strong>
+            <span className="u-truncate">{queue.map((r) => r.title).join(", ")}</span>
+          </div>
+          <Button tone="ghost" size="sm" disabled={!!queueRun} onClick={() => setQueue([])}>Leeren</Button>
+          <Button tone="primary" size="sm" icon="download" busy={!!queueRun}
+                  disabled={!inst} onClick={() => void runQueue()}>
+            {queueRun ? `${queueRun.done}/${queueRun.total}` : `Alle in ${inst?.name ?? "…"} installieren`}
+          </Button>
+        </div>
+      )}
+
       {selected && <Details item={selected} onClose={() => setSelected(null)}
                             instances={instances} target={target}
                             installing={installing === selected.project_id}
-                            onInstall={(ziel, fassung) => void install(selected, ziel, fassung)} />}
+                            onInstall={(ziel, fassung) => void install(selected, ziel, fassung)}
+                            onTry={(ziel, fassung) => void tryOut(selected, ziel, fassung)}
+                            onWatch={(ziel) => void watch(selected, ziel)} />}
     </>
   );
 }
 
 /* ---- Detailblatt ----------------------------------------------------- */
 
-function Details({ item, onClose, instances, target, installing, onInstall }: {
+function Details({ item, onClose, instances, target, installing, onInstall, onTry, onWatch }: {
   item: SearchResult; onClose: () => void;
   instances: Instance[]; target: string; installing: boolean;
   onInstall: (ziel: Instance | undefined, fassung: string | undefined) => void;
+  onTry: (ziel: Instance | undefined, fassung: string | undefined) => void;
+  onWatch: (ziel: Instance | undefined) => void;
 }) {
   const pack = item.project_type === "modpack";
   const shader = item.project_type === "shader";
@@ -427,6 +557,8 @@ function Details({ item, onClose, instances, target, installing, onInstall }: {
         </header>
 
         <p className="sheet__desc">{item.description}</p>
+
+        <ProjectBody provider={item.provider} projectId={item.project_id} />
 
         <dl className="sheet__facts">
           <div><dt>Downloads</dt><dd>{compact(item.downloads)}</dd></div>
@@ -474,6 +606,18 @@ function Details({ item, onClose, instances, target, installing, onInstall }: {
                   onClick={() => onInstall(inst, fassung)}>
             {pack ? "Als neue Instanz installieren" : `In ${inst?.name ?? "…"} installieren`}
           </Button>
+          {!pack && !shader && item.project_type === "mod" && (
+            <Button tone="outline" icon="spark" disabled={installing || !fassung || fassungen === null || !inst}
+                    title="Installieren und später mit einem Klick samt Abhängigkeiten wieder entfernen"
+                    onClick={() => onTry(inst, fassung)}>
+              Auf Probe installieren
+            </Button>
+          )}
+          {!pack && fassungen?.length === 0 && !alleFassungen && inst && (
+            <Button tone="outline" icon="clock" onClick={() => onWatch(inst)}>
+              Benachrichtigen, sobald es sie für {inst.mc_version} gibt
+            </Button>
+          )}
         </section>
 
         <div className="sheet__chips">

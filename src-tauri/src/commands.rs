@@ -1393,6 +1393,43 @@ pub async fn import_foreign_instance(path: String) -> Result<InstanceConfig> {
         .map_err(|e| crate::Error::other(e.to_string()))?
 }
 
+/* ---- Entdecken ---------------------------------------------------------- */
+
+#[tauri::command]
+pub async fn get_project_page(provider: String, project_id: String) -> Result<crate::discover::ProjectPage> {
+    crate::discover::page(&provider, &project_id).await
+}
+
+#[tauri::command]
+pub async fn upgrade_radar(instance_id: String, target: String) -> Result<crate::discover::RadarReport> {
+    crate::discover::radar(&instance_id, &target).await
+}
+
+#[tauri::command]
+pub async fn suggest_projects(ids: Vec<String>) -> Result<Vec<crate::modrinth::SearchResult>> {
+    crate::discover::projects(&ids).await
+}
+
+#[tauri::command]
+pub fn list_watches() -> Vec<crate::discover::Watch> {
+    crate::discover::watches()
+}
+
+#[tauri::command]
+pub fn add_watch(watch: crate::discover::Watch) -> Result<Vec<crate::discover::Watch>> {
+    crate::discover::add_watch(watch)
+}
+
+#[tauri::command]
+pub fn remove_watch(provider: String, project_id: String, instance_id: String) -> Result<Vec<crate::discover::Watch>> {
+    crate::discover::remove_watch(&provider, &project_id, &instance_id)
+}
+
+#[tauri::command]
+pub async fn check_watches() -> Result<Vec<crate::discover::Watch>> {
+    crate::discover::check_watches().await
+}
+
 /* ---- Selbstaktualisierung ------------------------------------------------ */
 
 #[tauri::command]

@@ -8,6 +8,7 @@
    ========================================================================= */
 
 import type {
+  Watch,
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
   ModVersion, ProjectType, World, WorldBackup, WorldInfo, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, LogFile, LogContent, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
@@ -64,6 +65,9 @@ const ACCOUNTS: Account[] = [
     account_type: "offline", active: false, expires_at: 0,
     offline: true, skin_url: null },
 ];
+
+/* Versions-Wecker, nur im Speicher. */
+const WATCHES: Watch[] = [];
 
 const SERVERS: SavedServer[] = [
   { id: "s1", name: "BuildMC Hauptserver", address: "play.buildmc.io", favorite: true,
@@ -737,6 +741,57 @@ const handlers: Record<string, (a: any) => unknown> = {
   }),
   apply_update: async () => { await new Promise((r) => setTimeout(r, 1500)); },
   app_version: () => "0.5.0",
+
+  get_project_page: async ({ projectId }: { projectId: string }) => {
+    /* Im Browser direkt bei Modrinth nachsehen; die Zerlegung in Bloecke
+       macht im echten Launcher das Backend, hier reicht die Beschreibung. */
+    try {
+      const r = await fetch(`https://api.modrinth.com/v2/project/${projectId}`);
+      const p = await r.json();
+      return {
+        blocks: [{ kind: "heading", text: p.title }, { kind: "text", text: p.description },
+                 { kind: "item", text: "Vorschau im Browser: der volle Text kommt im Launcher" }],
+        gallery: (p.gallery ?? []).map((g: { url: string; title?: string }) => ({ url: g.url, title: g.title ?? "" })),
+        links: [{ label: "Auf Modrinth", url: `https://modrinth.com/mod/${p.slug}` },
+                ...(p.source_url ? [{ label: "Quellcode", url: p.source_url }] : [])],
+      };
+    } catch {
+      return { blocks: [{ kind: "text", text: "Keine Beschreibung" }], gallery: [], links: [] };
+    }
+  },
+  upgrade_radar: async ({ target }: { target: string }) => {
+    await new Promise((r) => setTimeout(r, 900));
+    const m = (name: string, slug: string) => ({ filename: `${slug}.jar`, name, icon_url: null, project_id: slug });
+    return { target,
+      ready: [m("Sodium", "sodium"), m("Lithium", "lithium"), m("Iris", "iris"), m("Mod Menu", "modmenu"), m("Fabric API", "fabric-api")],
+      missing: [m("Dynamic Crosshair Compat", "dcc"), m("Mace Aim", "mace-aim")],
+      unknown: [m("eigene-mod", "x")] };
+  },
+  suggest_projects: async ({ ids }: { ids: string[] }) => {
+    try {
+      const r = await fetch(`https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify(ids))}`);
+      const list = await r.json();
+      return list.map((p: Record<string, unknown>) => ({
+        provider: "modrinth", project_id: p.id, slug: p.slug, title: p.title, description: p.description,
+        author: "", downloads: p.downloads, follows: p.followers, icon_url: p.icon_url, categories: p.categories,
+        project_type: p.project_type, loaders: p.loaders, game_versions: p.game_versions, updated_at: p.updated,
+        license: null, client_side: p.client_side, server_side: p.server_side,
+      }));
+    } catch { return []; }
+  },
+  list_watches: () => WATCHES,
+  add_watch: ({ watch }: { watch: Watch }) => {
+    const i = WATCHES.findIndex((w) => w.project_id === watch.project_id && w.instance_id === watch.instance_id);
+    if (i >= 0) WATCHES.splice(i, 1);
+    WATCHES.push({ ...watch, ready_version: null });
+    return [...WATCHES];
+  },
+  remove_watch: ({ projectId, instanceId }: { projectId: string; instanceId: string }) => {
+    const i = WATCHES.findIndex((w) => w.project_id === projectId && w.instance_id === instanceId);
+    if (i >= 0) WATCHES.splice(i, 1);
+    return [...WATCHES];
+  },
+  check_watches: () => [],
 
   add_offline_account: ({ username }: { username: string }): Account => {
     const acc: Account = {

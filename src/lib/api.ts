@@ -17,7 +17,7 @@ import type {
   CrashReport, Instance, InstalledMod, JavaInfo, SearchIntent,
   JoinTarget, LanServer, Loader, LoaderVersion, ModVersion, Progress, ProjectType,
   ResolvePlan, RunningBedrockInstance, RunningInstance, SavedServer, SearchResult, ServerStatus,
-  Snapshot, Telemetry, UpdateInfo, World, WorldBackup, WorldInfo, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
+  Snapshot, Telemetry, UpdateInfo, ProjectPage, RadarReport, Watch, World, WorldBackup, WorldInfo, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
 } from "./types";
 
 /* ---- Sonstiges --------------------------------------------------------- */
@@ -285,6 +285,22 @@ export const servers = {
   save:   (name: string, address: string) => call<SavedServer>("save_server", { name, address }), // 0.1.3
   remove: (id: string) => call<void>("delete_server", { id }),                          // 0.1.3
   ping:   (address: string) => call<ServerStatus>("ping_server", { address }),          // 0.1.3
+};
+
+/* ---- Entdecken ------------------------------------------------------- */
+export const discover = {
+  page:     (provider: string, projectId: string) =>
+              call<ProjectPage>("get_project_page", { provider, projectId }),
+  /** Welche Mods der Instanz es schon fuer `target` gibt. */
+  radar:    (instanceId: string, target: string) =>
+              call<RadarReport>("upgrade_radar", { instanceId, target }),
+  suggest:  (ids: string[]) => call<SearchResult[]>("suggest_projects", { ids }),
+  watches:  () => call<Watch[]>("list_watches"),
+  watch:    (watch: Watch) => call<Watch[]>("add_watch", { watch }),
+  unwatch:  (provider: string, projectId: string, instanceId: string) =>
+              call<Watch[]>("remove_watch", { provider, projectId, instanceId }),
+  /** Gibt die Eintraege zurueck, die bei diesem Lauf fertig wurden. */
+  checkWatches: () => call<Watch[]>("check_watches"),
 };
 
 /* ---- Einstellungen und Aktualisierung -------------------------------- */

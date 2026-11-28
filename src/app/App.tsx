@@ -4,6 +4,7 @@ import { Rail } from "./Rail";
 import { Toasts } from "./Toasts";
 import { DownloadBar } from "./DownloadBar";
 import { UpdateNotice } from "./UpdateNotice";
+import { WatchCheck } from "./WatchCheck";
 import { Library } from "../views/Library";
 import { InstanceDetail } from "../views/InstanceDetail";
 import { Browse } from "../views/Browse";
@@ -44,6 +45,7 @@ export function App() {
       <Toasts />
       <DownloadBar />
       <UpdateNotice />
+      <WatchCheck />
     </div>
   );
 }

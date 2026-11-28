@@ -7,6 +7,7 @@ pub mod bedrock;
 pub mod bridge;
 pub mod commands;
 pub mod curseforge;
+pub mod discover;
 pub mod download;
 pub mod error;
 pub mod http;
@@ -193,6 +194,13 @@ pub fn run() {
             commands::download_and_install_update,
             commands::apply_update,
             commands::app_version,
+            commands::get_project_page,
+            commands::upgrade_radar,
+            commands::suggest_projects,
+            commands::list_watches,
+            commands::add_watch,
+            commands::remove_watch,
+            commands::check_watches,
             // Modrinth
             commands::get_project_info,
             commands::get_fabric_versions,

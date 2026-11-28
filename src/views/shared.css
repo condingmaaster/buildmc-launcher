@@ -75,7 +75,8 @@
 
 .sheet {
   position: absolute; top: 0; right: 0; bottom: 0;
-  width: min(440px, 92vw);
+  /* Breit genug fuer die Bildergalerie im Entdecken-Reiter. */
+  width: min(560px, 94vw);
   padding: var(--s-5);
   overflow-y: auto;
   background: var(--bg-surface);

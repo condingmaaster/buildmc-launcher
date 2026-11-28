@@ -712,3 +712,43 @@ export interface UpdateInfo {
   install: "nsis" | "msi" | "deb" | "appimage" | "manual";
   sha256: string | null;
 }
+
+/* ---- Entdecken (discover::*) ---------------------------------------- */
+
+export type PageBlock =
+  | { kind: "heading"; text: string }
+  | { kind: "text"; text: string }
+  | { kind: "item"; text: string }
+  | { kind: "image"; url: string; alt: string };
+
+export interface ProjectPage {
+  blocks: PageBlock[];
+  gallery: { url: string; title: string }[];
+  links: { label: string; url: string }[];
+}
+
+export interface RadarMod {
+  filename: string;
+  name: string;
+  icon_url: string | null;
+  project_id: string | null;
+}
+
+export interface RadarReport {
+  target: string;
+  ready: RadarMod[];
+  missing: RadarMod[];
+  unknown: RadarMod[];
+}
+
+/** Versions-Wecker: eine Mod, die es fuer die Instanz noch nicht gibt. */
+export interface Watch {
+  provider: string;
+  project_id: string;
+  title: string;
+  icon_url: string | null;
+  instance_id: string;
+  mc_version: string;
+  loader: string;
+  ready_version: string | null;
+}
