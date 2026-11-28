@@ -33,6 +33,7 @@ pub mod configfiles;
 pub mod packfiles;
 pub mod serverlist;
 pub mod storage;
+pub mod notes;
 pub mod screenshot;
 pub mod world;
 
@@ -139,6 +140,8 @@ pub fn run() {
             commands::update_instance_server,
             commands::remove_instance_server,
             commands::shift_instance_server,
+            commands::get_notes,
+            commands::save_notes,
             commands::storage_usage,
             commands::clean_storage,
             commands::list_screenshots,

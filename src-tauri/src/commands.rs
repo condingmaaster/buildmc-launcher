@@ -865,6 +865,16 @@ pub async fn shift_instance_server(instance_id: String, index: usize, up: bool) 
 }
 
 #[tauri::command]
+pub async fn get_notes(instance_id: String) -> Result<String> {
+    blocking(move || crate::notes::get(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn save_notes(instance_id: String, text: String) -> Result<()> {
+    blocking(move || crate::notes::save(&instance_id, &text)).await
+}
+
+#[tauri::command]
 pub async fn storage_usage(instance_id: String) -> Result<Vec<crate::storage::StorageEntry>> {
     blocking(move || crate::storage::usage(&instance_id)).await
 }

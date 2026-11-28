@@ -107,6 +107,11 @@ export const instServers = {
   shift:  (instanceId: string, index: number, up: boolean) => call<void>("shift_instance_server", { instanceId, index, up }),
 };
 
+export const notes = {
+  get:  (instanceId: string) => call<string>("get_notes", { instanceId }),
+  save: (instanceId: string, text: string) => call<void>("save_notes", { instanceId, text }),
+};
+
 export const storage = {
   usage: (instanceId: string) => call<StorageEntry[]>("storage_usage", { instanceId }),
   clean: (instanceId: string, folder: string) => call<number>("clean_storage", { instanceId, folder }),

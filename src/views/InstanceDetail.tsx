@@ -9,7 +9,7 @@ import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
 import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "konfig" | "server" | "speicher" | "screenshots" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -80,6 +80,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "konfig",         label: "Konfig", icon: "gear" },
             { value: "server",         label: "Server", icon: "server" },
             { value: "speicher",      label: "Speicher", icon: "chip" },
+            { value: "notizen",       label: "Notizen", icon: "list" },
             { value: "screenshots",   label: "Screenshots", icon: "camera" },
             { value: "sicherungen",    label: "Sicherungen", icon: "camera" },
             { value: "einstellungen",  label: "Einstellungen", icon: "gear" },
@@ -97,6 +98,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "konfig"        && <ConfigEditor id={id} running={running} notify={notify} />}
         {tab === "server"        && <ServerList id={id} running={running} notify={notify} />}
         {tab === "speicher"      && <Storage id={id} running={running} notify={notify} />}
+        {tab === "notizen"       && <Notes id={id} notify={notify} />}
         {tab === "screenshots"   && <Screenshots id={id} notify={notify} />}
         {tab === "sicherungen"   && <Snapshots id={id} notify={notify} />}
         {tab === "einstellungen" && <InstanceSettings id={id} />}
@@ -727,6 +729,44 @@ function ServerList({ id, running, notify }: { id: string; running: boolean; not
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function Notes({ id, notify }: { id: string; notify: (t: any) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [saved, setSaved] = useState("");
+
+  useEffect(() => {
+    setText(null);
+    void api.notes.get(id).then((t) => { setText(t); setSaved(t); }).catch(() => { setText(""); setSaved(""); });
+  }, [id]);
+
+  async function save() {
+    if (text === null) return;
+    try {
+      await api.notes.save(id, text);
+      setSaved(text);
+      notify({ kind: "ok", title: "Notizen gespeichert" });
+    } catch (e) {
+      notify({ kind: "risk", title: "Speichern fehlgeschlagen", detail: String(e) });
+    }
+  }
+
+  const dirty = text !== null && text !== saved;
+  return (
+    <section className="pane">
+      <div className="pane__bar">
+        <p className="pane__lead">Eigene Notizen zu dieser Instanz – Koordinaten, Rezepte, Ideen. Sie bleiben im Instanzordner.</p>
+        <Button size="sm" icon="check" disabled={!dirty} onClick={() => void save()}>Speichern</Button>
+      </div>
+      <textarea
+        className="input" style={{ width: "100%", minHeight: 280, fontFamily: "inherit", resize: "vertical" }}
+        aria-label="Notizen" placeholder="Hier steht noch nichts …" disabled={text === null}
+        value={text ?? ""} onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (dirty) void save(); } }}
+      />
+      {dirty && <p className="mod__file">Ungespeicherte Änderungen</p>}
     </section>
   );
 }

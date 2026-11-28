@@ -864,6 +864,11 @@ const handlers: Record<string, (a: any) => unknown> = {
     if (!INST_SERVERS[index] || t < 0 || t >= INST_SERVERS.length) return;
     [INST_SERVERS[index], INST_SERVERS[t]] = [INST_SERVERS[t]!, INST_SERVERS[index]!];
   },
+  get_notes: ({ instanceId }: { instanceId: string }): string => NOTES[instanceId] ?? "",
+  save_notes: ({ instanceId, text }: { instanceId: string; text: string }) => {
+    if (text.length > 256 * 1024) throw new Error("Die Notizen sind zu lang (höchstens 256 KB)");
+    NOTES[instanceId] = text;
+  },
   storage_usage: (): StorageEntry[] => STORAGE.map((e) => ({ ...e })).sort((a, b) => b.size_bytes - a.size_bytes),
   clean_storage: ({ folder }: { folder: string }): number => {
     const e = STORAGE.find((x) => x.folder === folder && x.cleanable);
@@ -912,6 +917,7 @@ const INST_SERVERS: InstServer[] = [
   { name: "Hypixel", ip: "mc.hypixel.net", hidden: false },
   { name: "Freunde-Server", ip: "play.example.org:25570", hidden: false },
 ];
+const NOTES: Record<string, string> = {};
 const STORAGE: StorageEntry[] = [
   { folder: "mods", size_bytes: 210_000_000, files: 64, cleanable: false },
   { folder: "saves", size_bytes: 180_000_000, files: 1200, cleanable: false },
