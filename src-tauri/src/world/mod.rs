@@ -168,6 +168,11 @@ fn publish_new(part: &Path, target: &Path) -> Result<()> {
             Err(Error::other("Eine Datei mit diesem Namen entstand gerade eben – bitte nochmal versuchen"))
         }
         Err(_) => {
+            // Dateisystem ohne Hardlinks (FAT/exFAT): rename ersetzt, daher vorher pruefen.
+            if target.exists() {
+                let _ = std::fs::remove_file(part);
+                return Err(Error::other("Eine Datei mit diesem Namen entstand gerade eben – bitte nochmal versuchen"));
+            }
             std::fs::rename(part, target)?;
             Ok(())
         }

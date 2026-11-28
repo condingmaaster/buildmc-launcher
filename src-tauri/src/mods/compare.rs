@@ -108,7 +108,10 @@ pub fn copy_mod(from_instance: &str, to_instance: &str, filename: &str) -> Resul
     let dst_dir = super::mods_dir(to_instance)?;
     let dst = paths::safe_join(&dst_dir, filename)?;
     let tmp = crate::store::tmp_name(&dst);
-    std::fs::copy(&src, &tmp)?;
+    if let Err(e) = std::fs::copy(&src, &tmp) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
     if let Err(e) = std::fs::rename(&tmp, &dst) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
