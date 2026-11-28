@@ -173,7 +173,7 @@ pub async fn install(kind: LoaderKind, mc_version: &str, loader_version: &str) -
     }
 
     paths::ensure_parent(&target)?;
-    std::fs::write(&target, &bytes)?;
+    write_atomic(&target, &bytes)?;
     Ok(id)
 }
 

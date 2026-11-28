@@ -295,7 +295,7 @@ pub async fn export(
     dependencies.insert("minecraft".to_string(), instance.mc_version.clone());
     let loader_key = match instance.loader.as_str() {
         "quilt" => Some(("quilt-loader", crate::loader::LoaderKind::Quilt)),
-        "neoforge" | "forge" => None,
+        "neoforge" | "forge" | "vanilla" => None,
         _ => Some(("fabric-loader", crate::loader::LoaderKind::Fabric)),
     };
     match (&instance.fabric_version, loader_key) {

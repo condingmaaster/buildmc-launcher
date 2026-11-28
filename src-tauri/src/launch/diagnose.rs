@@ -123,7 +123,11 @@ fn as_exception(message: &str) -> Option<Cause> {
     }
 
     let head = trimmed.strip_prefix("Caused by: ").unwrap_or(trimmed);
-    let head = head.strip_prefix("Exception in thread ").unwrap_or(head);
+    // Der Name des Threads steht in Anfuehrungszeichen davor: `"main" java.lang.X: ...`.
+    let head = match head.strip_prefix("Exception in thread \"") {
+        Some(rest) => rest.split_once('"').map_or(rest, |(_, after)| after.trim_start()),
+        None => head.strip_prefix("Exception in thread ").unwrap_or(head),
+    };
 
     let (class, detail) = match head.split_once(": ") {
         Some((c, d)) => (c.trim(), d.trim()),
@@ -698,6 +702,13 @@ pub fn analyze(text: &str) -> Option<Diagnosis> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hauptthread_ausnahme_wird_erkannt() {
+        let c = as_exception("Exception in thread \"main\" java.lang.OutOfMemoryError: Java heap space")
+            .expect("Ausnahme erkannt");
+        assert_eq!(c.class, "java.lang.OutOfMemoryError");
+    }
 
     fn log(body: &str) -> String {
         body.trim().to_string()
