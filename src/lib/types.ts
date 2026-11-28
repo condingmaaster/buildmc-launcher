@@ -326,6 +326,23 @@ export interface DataPack {
   modified: number;
 }
 
+export interface CountEntry { id: string; count: number }
+
+export interface WorldStats {
+  world: string;
+  players: number;
+  play_seconds: number;
+  distance_m: number;
+  deaths: number;
+  mob_kills: number;
+  jumps: number;
+  blocks_mined: number;
+  items_crafted: number;
+  damage_dealt: number;
+  top_mined: CountEntry[];
+  top_killed: CountEntry[];
+}
+
 export interface InstServer {
   name: string;
   ip: string;

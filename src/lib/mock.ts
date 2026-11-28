@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -820,6 +820,7 @@ const handlers: Record<string, (a: any) => unknown> = {
     const i = PACKS.findIndex((p) => p.kind === kind && p.file === file);
     if (i >= 0) PACKS.splice(i, 1);
   },
+  list_world_stats: (): WorldStats[] => WORLD_STATS.map((w) => ({ ...w })),
   list_data_packs: (): DataPack[] => DATAPACKS.map((d) => ({ ...d })),
   delete_data_pack: ({ world, file }: { world: string; file: string }) => {
     const i = DATAPACKS.findIndex((d) => d.world === world && d.file === file);
@@ -911,6 +912,16 @@ const PACKS: PackFile[] = [
   { file: "Faithful 64x.zip", kind: "resource", size_bytes: 48_000_000, modified: 1_795_000_000, active: true },
   { file: "Fresh Animations.zip", kind: "resource", size_bytes: 9_000_000, modified: 1_794_000_000, active: false },
   { file: "BSL Shaders.zip", kind: "shader", size_bytes: 1_200_000, modified: 1_795_500_000, active: true },
+];
+const WORLD_STATS: WorldStats[] = [
+  { world: "Neue_Welt", players: 1, play_seconds: 93_600, distance_m: 41_250, deaths: 12, mob_kills: 388, jumps: 5_120,
+    blocks_mined: 14_870, items_crafted: 902, damage_dealt: 2_640,
+    top_mined: [{ id: "stone", count: 6_210 }, { id: "deepslate", count: 3_400 }, { id: "dirt", count: 1_950 }, { id: "iron_ore", count: 410 }, { id: "diamond_ore", count: 37 }],
+    top_killed: [{ id: "zombie", count: 140 }, { id: "skeleton", count: 96 }, { id: "creeper", count: 54 }] },
+  { world: "Hardcore_3", players: 1, play_seconds: 5_400, distance_m: 2_800, deaths: 1, mob_kills: 21, jumps: 310,
+    blocks_mined: 640, items_crafted: 48, damage_dealt: 130, top_mined: [{ id: "oak_log", count: 210 }], top_killed: [{ id: "spider", count: 9 }] },
+  { world: "Leere_Welt", players: 0, play_seconds: 0, distance_m: 0, deaths: 0, mob_kills: 0, jumps: 0,
+    blocks_mined: 0, items_crafted: 0, damage_dealt: 0, top_mined: [], top_killed: [] },
 ];
 const DATAPACKS: DataPack[] = [
   { world: "Neue_Welt", file: "vanilla_tweaks.zip", size_bytes: 210_000, modified: 1_795_000_000 },

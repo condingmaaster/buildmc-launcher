@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, WorldStats, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -76,6 +76,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "diagnose",       label: "Diagnose", icon: "warn" },
             { value: "leistung",       label: "Leistung", icon: "chip" },
             { value: "welten",         label: "Welten", icon: "folder" },
+            { value: "statistik",     label: "Statistik", icon: "chip" },
             { value: "pakete",        label: "Pakete", icon: "grid" },
             { value: "konfig",         label: "Konfig", icon: "gear" },
             { value: "server",         label: "Server", icon: "server" },
@@ -94,6 +95,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "diagnose"      && <Diagnose id={id} />}
         {tab === "leistung"      && <Performance id={id} running={running} />}
         {tab === "welten"        && <Worlds id={id} running={running} notify={notify} />}
+        {tab === "statistik"     && <Stats id={id} />}
         {tab === "pakete"        && <Packs id={id} running={running} notify={notify} />}
         {tab === "konfig"        && <ConfigEditor id={id} running={running} notify={notify} />}
         {tab === "server"        && <ServerList id={id} running={running} notify={notify} />}
@@ -574,6 +576,59 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
           </ul>
         </>
       )}
+    </section>
+  );
+}
+
+/* ---- Spielstatistik ---------------------------------------------------- */
+
+function duration(sec: number): string {
+  if (sec < 60) return `${sec} s`;
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+
+function Stats({ id }: { id: string }) {
+  const [list, setList] = useState<WorldStats[] | null>(null);
+  useEffect(() => {
+    setList(null);
+    void api.worldStats.list(id).then(setList).catch(() => setList([]));
+  }, [id]);
+  const nf = (n: number) => n.toLocaleString("de-DE");
+  const names = (e: { id: string; count: number }[]) =>
+    e.map((x) => `${x.id.replace(/_/g, " ")} (${nf(x.count)})`).join(", ");
+
+  return (
+    <section className="pane">
+      <p className="pane__lead">Was in deinen Welten passiert ist – gelesen aus den Statistikdateien von Minecraft (ab 1.13). Es wird nichts verändert.</p>
+      {list === null && <p className="mod__file">Lade …</p>}
+      {list?.length === 0 && <p className="mod__file">Noch keine Welten.</p>}
+      <ul className="snaps">
+        {list?.map((w) => (
+          <li className="snap" key={w.world} style={{ alignItems: "flex-start" }}>
+            <Icon name="folder" size={16} />
+            <div className="mod__id">
+              <span className="mod__name u-truncate">{w.world}</span>
+              {w.players === 0 ? (
+                <span className="mod__file">Noch keine Statistik (Welt wurde nicht gespielt oder ist älter als 1.13)</span>
+              ) : (
+                <>
+                  <span className="mod__file">
+                    {duration(w.play_seconds)} gespielt · {nf(w.distance_m)} m unterwegs · {nf(w.deaths)} Tode · {nf(w.jumps)} Sprünge
+                  </span>
+                  <span className="mod__file">
+                    {nf(w.blocks_mined)} Blöcke abgebaut · {nf(w.items_crafted)} Dinge hergestellt · {nf(w.mob_kills)} Kreaturen besiegt
+                  </span>
+                  {w.top_mined.length > 0 && <span className="mod__file">Meist abgebaut: {names(w.top_mined)}</span>}
+                  {w.top_killed.length > 0 && <span className="mod__file">Meist besiegt: {names(w.top_killed)}</span>}
+                  {w.players > 1 && <span className="mod__file">Summe von {w.players} Spielern</span>}
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
