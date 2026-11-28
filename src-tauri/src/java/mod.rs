@@ -177,7 +177,17 @@ fn system_roots() -> Vec<PathBuf> {
 /// gelegentlich aeltere Mods.
 pub fn pick(required_major: u32, explicit: Option<&str>) -> Result<JavaInfo> {
     if let Some(p) = explicit.filter(|s| !s.trim().is_empty()) {
-        return probe(Path::new(p));
+        let java = probe(Path::new(p))?;
+        // Ein von Hand gewaehltes Java, das zu alt ist, liesse die JVM erst
+        // nach dem Start abbrechen -- lieber vorher klar sagen, woran es liegt.
+        if java.major < required_major {
+            return Err(Error::other(format!(
+                "Das eingestellte Java ({}) ist Version {}, diese Minecraft-Version braucht mindestens Java {}. \
+                 Pfad in den Einstellungen leeren, dann wählt der Launcher selbst.",
+                java.path, java.major, required_major
+            )));
+        }
+        return Ok(java);
     }
 
     let mut candidates: Vec<JavaInfo> = discover()

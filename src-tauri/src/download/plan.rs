@@ -177,7 +177,9 @@ pub async fn assets(info: &VersionInfo) -> Result<(Vec<Item>, AssetIndex)> {
         paths::ensure_parent(&index_path)?;
         let p = index_path.clone();
         let zu_schreiben = bytes.clone();
-        tokio::task::spawn_blocking(move || std::fs::write(&p, &zu_schreiben))
+        // Atomar: ein halb geschriebener Index gaelte sonst als vorhanden
+        // und liesse jeden weiteren Start scheitern.
+        tokio::task::spawn_blocking(move || crate::loader::write_atomic(&p, &zu_schreiben))
             .await
             .map_err(|e| Error::other(format!("Asset-Index nicht schreibbar: {e}")))??;
         bytes
@@ -190,7 +192,7 @@ pub async fn assets(info: &VersionInfo) -> Result<(Vec<Item>, AssetIndex)> {
         .objects
         .values()
         .map(|o| Item {
-            url: format!("{ASSET_BASE}/{}/{}", &o.hash[0..2], o.hash),
+            url: format!("{ASSET_BASE}/{}", o.rel_path().to_string_lossy().replace('\\', "/")),
             target: objects_root.join(o.rel_path()),
             sha1: Some(o.hash.clone()),
             size: o.size,

@@ -202,15 +202,24 @@ pub fn java_for_version(id: &str) -> u32 {
     // Loader-Profile heissen `fabric-loader-0.19.5-1.21.4`. Die erste Zahl
     // gehoert dort dem Loader, nicht Minecraft -- gesucht ist der letzte
     // Abschnitt, der wie eine Minecraft-Version aussieht.
-    let candidate = id
-        .split('-')
-        .filter(|part| {
-            !part.is_empty()
-                && part.chars().next().is_some_and(|c| c.is_ascii_digit())
-                && part.chars().all(|c| c.is_ascii_digit() || c == '.')
-        })
-        .next_back()
+    // Forge heisst umgekehrt `1.16.5-forge-36.2.39`: dort steht Minecraft vorn.
+    let numeric = |part: &&str| {
+        !part.is_empty()
+            && part.chars().next().is_some_and(|c| c.is_ascii_digit())
+            && part.chars().all(|c| c.is_ascii_digit() || c == '.')
+    };
+    let mut parts = id.split('-').filter(numeric);
+    let candidate = if id.contains("-forge-") { parts.next() } else { parts.next_back() }
         .unwrap_or(id);
+    // NeoForge laesst die "1." weg: `neoforge-21.1.200` ist Minecraft 1.21.1.
+    let neo;
+    let candidate = match id.strip_prefix("neoforge-") {
+        Some(v) if v.split('.').next().and_then(|m| m.parse::<u32>().ok()).is_some_and(|m| m < 25) => {
+            neo = format!("1.{v}");
+            neo.as_str()
+        }
+        _ => candidate,
+    };
 
     let numbers: Vec<u32> = candidate
         .split(|c: char| !c.is_ascii_digit())
@@ -280,9 +289,12 @@ pub async fn ensure_version_json(id: &str) -> Result<VersionInfo> {
         .ok_or_else(|| Error::not_found(format!("Version {id} steht nicht im Manifest")))?;
 
     let bytes = http::get_bytes(&entry.url).await?;
+    // Erst pruefen, dann atomar schreiben -- eine abgeschnittene Antwort
+    // laege sonst als "vorhanden" herum und liesse jeden Start scheitern.
+    let info: VersionInfo = serde_json::from_slice(&bytes)?;
     paths::ensure_parent(&target)?;
-    std::fs::write(&target, &bytes)?;
-    Ok(serde_json::from_slice(&bytes)?)
+    crate::loader::write_atomic(&target, &bytes)?;
+    Ok(info)
 }
 
 /// Loest `inheritsFrom` auf und verschmilzt Kind mit Elternteil.
@@ -419,6 +431,11 @@ mod version_tests {
     #[test]
     fn loader_profile_nennen_die_minecraft_version() {
         assert_eq!(java_for_version("fabric-loader-0.19.5-1.21.4"), 21);
+        assert_eq!(java_for_version("1.16.5-forge-36.2.39"), 8);
+        assert_eq!(java_for_version("1.20.1-forge-47.4.10"), 17);
+        assert_eq!(java_for_version("neoforge-21.1.200"), 21);
+        assert_eq!(java_for_version("neoforge-20.4.237"), 17);
+        assert_eq!(java_for_version("neoforge-26.1.2.130"), 21);
         assert_eq!(java_for_version("quilt-loader-0.29.1-1.21.4"), 21);
         assert_eq!(java_for_version("fabric-loader-0.19.5-1.16.5"), 8);
         assert_eq!(java_for_version("fabric-loader-0.14.9-1.18.2"), 17);

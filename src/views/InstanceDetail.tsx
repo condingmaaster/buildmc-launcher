@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, CrashReport, InstalledMod, Snapshot, Telemetry } from "../lib/types";
+import type { CrashDiagnosis, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, Snapshot, Telemetry } from "../lib/types";
 import "./instance.css";
 
 type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "sicherungen" | "einstellungen";
@@ -320,9 +320,17 @@ function Snapshots({ id, notify }: { id: string; notify: (t: any) => void }) {
 function InstanceSettings({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id))!;
   const reload = useApp((s) => s.reloadInstances);
+  const notify = useApp((s) => s.notify);
   const [draft, setDraft] = useState(inst);
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(inst);
+  /* Nur die hier bearbeitbaren Felder vergleichen und speichern -- der Rest
+     (Spielzeit, Starts, Loader) kann sich waehrenddessen im Hintergrund
+     aendern und darf nicht mit dem alten Stand ueberschrieben werden. */
+  const edited = (i: Instance) => ({
+    name: i.name, group: i.group, min_ram: i.min_ram, max_ram: i.max_ram,
+    jvm_args: i.jvm_args, notes: i.notes,
+  });
+  const dirty = JSON.stringify(edited(draft)) !== JSON.stringify(edited(inst));
 
   return (
     <section className="pane pane--form">
@@ -362,6 +370,10 @@ function InstanceSettings({ id }: { id: string }) {
         <span className="field__hint">Leer lassen, um die globalen Schalter zu nutzen.</span>
       </label>
 
+      {LOADER_MIT_FASSUNG.includes(inst.loader) && (
+        <LoaderVersion inst={inst} />
+      )}
+
       <label className="field">
         <span className="field__label">Notizen</span>
         <textarea className="input" rows={3} value={draft.notes ?? ""}
@@ -369,15 +381,73 @@ function InstanceSettings({ id }: { id: string }) {
       </label>
 
       <div className="pane__foot">
-        <Button tone="ghost" disabled={!dirty} onClick={() => setDraft(inst)}>
+        <Button tone="ghost" disabled={!dirty} onClick={() => setDraft({ ...inst })}>
           Verwerfen
         </Button>
         <Button tone="primary" icon="check" disabled={!dirty}
-                onClick={() => void api.instances.update(draft).then(reload)}>
+                onClick={() => void api.instances.update({ ...inst, ...edited(draft) }).then(reload)
+                  .catch((e) => notify({ kind: "risk", title: "Speichern fehlgeschlagen", detail: String(e) }))}>
           Speichern
         </Button>
       </div>
     </section>
+  );
+}
+
+/* ---- Loader-Fassung ---------------------------------------------------- */
+
+const LOADER_MIT_FASSUNG: string[] = ["fabric", "quilt", "forge", "neoforge"];
+
+/** Loader-Fassung einer bestehenden Instanz wechseln (z. B. Forge-Update). */
+function LoaderVersion({ inst }: { inst: Instance }) {
+  const notify = useApp((s) => s.notify);
+  const reload = useApp((s) => s.reloadInstances);
+  const [list, setList] = useState<LoaderVersionEntry[] | null>(null);
+  const [wahl, setWahl] = useState(inst.fabric_version ?? "");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let weg = false;
+    api.manifest.loaderVersions(inst.loader as Loader, inst.mc_version)
+      .then((l) => { if (!weg) setList(l); })
+      .catch(() => { if (!weg) setList([]); });
+    return () => { weg = true; };
+  }, [inst.loader, inst.mc_version]);
+
+  async function wechseln() {
+    setBusy(true);
+    try {
+      await api.manifest.installLoader(inst.id, inst.loader as Loader, wahl);
+      await reload();
+      notify({ kind: "ok", title: `${LOADER_LABEL[inst.loader] ?? inst.loader} ${wahl} installiert` });
+    } catch (e) {
+      notify({ kind: "risk", title: "Loader-Wechsel fehlgeschlagen", detail: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <label className="field">
+      <span className="field__label">{LOADER_LABEL[inst.loader] ?? inst.loader}-Fassung</span>
+      <div className="field__row">
+        <select className="input" value={wahl} disabled={!list?.length}
+                onChange={(e) => setWahl(e.target.value)}>
+          {list === null && <option>wird geladen…</option>}
+          {list?.length === 0 && <option>{inst.fabric_version ?? "keine Liste"}</option>}
+          {list?.map((v) => (
+            <option key={v.version} value={v.version}>
+              {v.version}{v.stable ? "" : " (Vorabfassung)"}{v.version === inst.fabric_version ? " · aktuell" : ""}
+            </option>
+          ))}
+        </select>
+        <Button busy={busy} disabled={!wahl || wahl === inst.fabric_version}
+                onClick={() => void wechseln()}>
+          Wechseln
+        </Button>
+      </div>
+      <span className="field__hint">Mods bleiben erhalten. Vorher am besten eine Sicherung anlegen.</span>
+    </label>
   );
 }
 

@@ -40,3 +40,12 @@ export class BackendError extends Error {
     this.name = "BackendError";
   }
 }
+
+/** Ins Fenster gezogene Dateien (nur in Tauri; im Browser passiert nichts). */
+export async function onFileDrop(handler: (paths: string[]) => void): Promise<Unlisten> {
+  if (!inTauri) return () => {};
+  const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+  return getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type === "drop") handler(e.payload.paths);
+  });
+}

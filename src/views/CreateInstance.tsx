@@ -4,7 +4,7 @@ import { useApp } from "../lib/store";
 import { Icon } from "../components/Icon";
 import { Badge, Button, Field } from "../components/ui";
 import { CHANNEL_LABEL, CHANNEL_HUE, DEFAULT_CHANNELS } from "../lib/versions";
-import type { Loader, VersionChannel, VersionEntry } from "../lib/types";
+import type { Loader, LoaderVersion, VersionChannel, VersionEntry } from "../lib/types";
 import "./create.css";
 
 const LOADERS: { value: Loader; label: string; detail: string }[] = [
@@ -28,6 +28,26 @@ export function CreateInstance({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState("");
+  /* Fassungen des gewaehlten Loaders fuer die gewaehlte Version. Leer
+     heisst: gibt es nicht -- dann laesst sich gar nicht erst anlegen. */
+  const [fassungen, setFassungen] = useState<LoaderVersion[] | null>(null);
+  const [fassung, setFassung] = useState("");
+
+  useEffect(() => {
+    setFassungen(null);
+    setFassung("");
+    if (loader === "vanilla" || !picked) return;
+    let weg = false;
+    api.manifest.loaderVersions(loader, picked)
+      .then((l) => {
+        if (weg) return;
+        setFassungen(l);
+        setFassung((l.find((f) => f.stable) ?? l[0])?.version ?? "");
+      })
+      .catch(() => { if (!weg) setFassungen([]); });
+    return () => { weg = true; };
+  }, [loader, picked]);
+  const keinLoader = loader !== "vanilla" && fassungen !== null && fassungen.length === 0;
 
   useEffect(() => {
     void api.manifest.versions()
@@ -77,15 +97,18 @@ export function CreateInstance({ onClose }: { onClose: () => void }) {
         setStep(loader === "forge" || loader === "neoforge"
           ? `${loader === "forge" ? "Forge" : "NeoForge"} wird installiert… (kann eine Minute dauern)`
           : `${loader} wird installiert…`);
-        const fassungen = await api.manifest.loaderVersions(loader, picked);
-        // Erst die als "stabil" markierte, sonst wenigstens die erste --
-        // nie das ganze Objekt weiterreichen, das Backend will nur die
-        // Versionskennung als Zeichenkette.
-        const neueste = fassungen.find((f) => f.stable) ?? fassungen[0];
-        if (!neueste) {
+        // Die gewaehlte Fassung; fehlt sie (Liste noch nicht da), die
+        // stabile -- nie das ganze Objekt weiterreichen, das Backend will
+        // nur die Versionskennung als Zeichenkette.
+        let gewaehlt = fassung;
+        if (!gewaehlt) {
+          const liste = await api.manifest.loaderVersions(loader, picked);
+          gewaehlt = (liste.find((f) => f.stable) ?? liste[0])?.version ?? "";
+        }
+        if (!gewaehlt) {
           throw new Error(`Für ${picked} gibt es kein ${loader}.`);
         }
-        await api.manifest.installLoader(instance.id, loader, neueste.version);
+        await api.manifest.installLoader(instance.id, loader, gewaehlt);
       }
 
       await reload();
@@ -143,6 +166,21 @@ export function CreateInstance({ onClose }: { onClose: () => void }) {
                 );
               })}
             </div>
+            {loader !== "vanilla" && (
+              <label className="create__loaderver">
+                <span>Fassung</span>
+                <select className="input" value={fassung} disabled={!fassungen?.length}
+                        onChange={(e) => setFassung(e.target.value)}>
+                  {fassungen === null && <option value="">wird geladen…</option>}
+                  {keinLoader && <option value="">Für {picked} nicht verfügbar</option>}
+                  {fassungen?.map((f) => (
+                    <option key={f.version} value={f.version}>
+                      {f.version}{f.stable ? "" : " (Vorabfassung)"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
 
           <div className="create__section">
@@ -188,7 +226,7 @@ export function CreateInstance({ onClose }: { onClose: () => void }) {
         <footer className="create__foot">
           {step && <span className="create__step">{step}</span>}
           <Button tone="ghost" onClick={onClose} disabled={busy}>Abbrechen</Button>
-          <Button tone="primary" icon="plus" busy={busy} disabled={!picked}
+          <Button tone="primary" icon="plus" busy={busy} disabled={!picked || keinLoader}
                   onClick={() => void create()}>
             Anlegen
           </Button>

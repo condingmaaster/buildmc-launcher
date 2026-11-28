@@ -24,7 +24,16 @@ pub fn get_config() -> Config {
 }
 
 #[tauri::command]
-pub fn save_config(config: Config) -> Result<()> {
+pub fn save_config(mut config: Config) -> Result<()> {
+    // Diese Felder setzen eigene Befehle (Sicherheit, Assistent). Die
+    // Oberflaeche haelt dafuer einen alten Stand und wuerde sie sonst bei
+    // jeder anderen Einstellung zuruecksetzen -- etwa den Schutzmodus von
+    // "blockieren" auf "warnen".
+    let disk = crate::store::load_config();
+    config.security_mode = disk.security_mode;
+    config.security_auto_scan = disk.security_auto_scan;
+    config.ai_model = disk.ai_model;
+    config.assistant_web_research = disk.assistant_web_research;
     crate::store::save_config(&config)
 }
 

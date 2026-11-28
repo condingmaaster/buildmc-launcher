@@ -168,6 +168,10 @@ pub async fn install(
     };
     plan::ensure_fit(&version, &instance.mc_version, &instance.loader)?;
     let dir = mods_dir(instance_id)?;
+    // Der Name kommt aus der Portal-Antwort -- "../" darf nicht aus mods/ fuehren.
+    if !crate::paths::is_bare_name(&version.filename) {
+        return Err(Error::other(format!("Ungültiger Dateiname: {}", version.filename)));
+    }
     let target = dir.join(&version.filename);
 
     download::fetch_all(

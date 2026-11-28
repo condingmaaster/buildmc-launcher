@@ -118,3 +118,9 @@
   .create { height: 100%; width: 100%; border-radius: 0; border: none; }
   .create__search { width: 120px; }
 }
+
+.create__loaderver {
+  display: flex; align-items: center; gap: var(--s-3);
+  margin-top: var(--s-3); font-size: var(--t-xs); color: var(--ink-muted);
+}
+.create__loaderver select { flex: 1; }

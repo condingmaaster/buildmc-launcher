@@ -196,7 +196,18 @@ pub fn spawn(
         let ev = events.clone();
         let path = log_file.clone();
         std::thread::spawn(move || {
-            for line in BufReader::new(stream).lines().map_while(|l| l.ok()) {
+            // Byteweise lesen: eine Zeile in fremder Kodierung (cp1252 unter
+            // Windows) darf das Mitlesen nicht beenden -- sonst fehlten
+            // ausgerechnet die Absturzzeilen.
+            let mut reader = BufReader::new(stream);
+            let mut buf = Vec::new();
+            loop {
+                buf.clear();
+                match reader.read_until(b'\n', &mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
                 super::write_log_line(&path, &line);
                 push_line(&id, line.clone());
                 ev.log_line(&id, &line);
@@ -221,7 +232,19 @@ pub fn spawn(
     {
         let id = instance_id.to_string();
         std::thread::spawn(move || {
-            let status = shared.lock().map(|mut c| c.wait()).ok();
+            // Nicht mit `wait()` auf der Sperre schlafen: dann kaeme `stop()`
+            // nie an den Prozess heran, "Beenden" hinge bis zum Spielende.
+            let status = loop {
+                let r = match shared.lock() {
+                    Ok(mut c) => c.try_wait(),
+                    Err(_) => break None,
+                };
+                match r {
+                    Ok(Some(s)) => break Some(Ok(s)),
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(250)),
+                    Err(e) => break Some(Err(e)),
+                }
+            };
             let played = started_instant.elapsed().as_secs();
 
             // Erst jetzt gilt die Instanz als beendet.

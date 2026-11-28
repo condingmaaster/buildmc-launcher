@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../lib/api";
+import { onFileDrop } from "../lib/bridge";
 import { useApp } from "../lib/store";
 import { Icon } from "../components/Icon";
 import { Badge, Button, Segmented, Empty } from "../components/ui";
@@ -19,15 +20,43 @@ export function Library() {
   const notify = useApp((s) => s.notify);
   const reload = useApp((s) => s.reloadInstances);
   const [importing, setImporting] = useState(false);
+  const importingRef = useRef(false);
 
   /* Ein .mrpack von der Platte wird zu einer neuen Instanz -- samt Loader. */
   async function importPack() {
-    if (importing) return;
+    if (importingRef.current) return;
+    importingRef.current = true;
     setImporting(true);
     try {
       const path = await api.modpacks.pick();
-      if (!path) return;
-      notify({ kind: "info", title: "Modpack wird importiert…", detail: "Mods und Loader werden geladen." });
+      if (path) await importFile(path);
+    } catch (e) {
+      notify({ kind: "risk", title: "Import fehlgeschlagen", detail: String(e) });
+    } finally {
+      importingRef.current = false;
+      setImporting(false);
+    }
+  }
+
+  /* Ein ins Fenster gezogenes Modpack wird genauso importiert. */
+  useEffect(() => {
+    let ab: (() => void) | undefined;
+    let weg = false;
+    void onFileDrop((paths) => {
+      const pack = paths.find((p) => /\.(mrpack|zip)$/i.test(p));
+      if (!pack || importingRef.current) return;
+      importingRef.current = true;
+      setImporting(true);
+      importFile(pack)
+        .catch((e) => notify({ kind: "risk", title: "Import fehlgeschlagen", detail: String(e) }))
+        .finally(() => { importingRef.current = false; setImporting(false); });
+    }).then((u) => { if (weg) u(); else ab = u; });
+    return () => { weg = true; ab?.(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function importFile(path: string) {
+    notify({ kind: "info", title: "Modpack wird importiert…", detail: "Mods und Loader werden geladen." });
       const inst = await api.modpacks.import(path);
       await reload();
       if (inst.notes?.startsWith("Nicht automatisch")) {
@@ -37,11 +66,6 @@ export function Library() {
         notify({ kind: "ok", title: `${inst.name} importiert` });
       }
       go({ name: "instance", id: inst.id });
-    } catch (e) {
-      notify({ kind: "risk", title: "Import fehlgeschlagen", detail: String(e) });
-    } finally {
-      setImporting(false);
-    }
   }
 
   const [focusId, setFocusId] = useState<string | null>(null);

@@ -358,7 +358,7 @@ pub async fn start(
     process::clear_log(instance_id);
     process::note(instance_id, "Start wird vorbereitet", &events);
 
-    let mut instance = crate::instance::load(instance_id)?;
+    let instance = crate::instance::load(instance_id)?;
     let config = crate::store::load_config();
 
     // 1. Konto
@@ -522,10 +522,13 @@ pub async fn start(
         events,
     )?;
 
-    // 7. Zaehler fortschreiben
-    instance.last_played = crate::instance::now();
-    instance.launch_count += 1;
-    crate::instance::save(&instance)?;
+    // 7. Zaehler fortschreiben -- auf dem frischen Stand: waehrend der
+    // Downloads kann der Nutzer Name, RAM oder Notizen geaendert haben,
+    // und die duerfen nicht vom Stand vor dem Start ueberschrieben werden.
+    let mut fresh = crate::instance::load(instance_id).unwrap_or(instance);
+    fresh.last_played = crate::instance::now();
+    fresh.launch_count += 1;
+    crate::instance::save(&fresh)?;
 
     Ok(running)
 }

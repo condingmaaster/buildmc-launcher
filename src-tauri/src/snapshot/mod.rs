@@ -150,7 +150,14 @@ pub fn restore(instance_id: &str, snapshot_id: &str) -> Result<()> {
         return Err(Error::not_found("Diese Sicherung gibt es nicht mehr"));
     }
 
-    let _ = create(instance_id, "Vor dem Zurücksetzen", true, true);
+    if crate::launch::process::is_running(instance_id) {
+        return Err(Error::other("Erst das Spiel beenden, dann zurücksetzen"));
+    }
+    // Ohne diese Sicherung waere das Zuruecksetzen unumkehrbar -- scheitert
+    // sie (Platte voll), wird nichts ueberschrieben.
+    create(instance_id, "Vor dem Zurücksetzen", true, true).map_err(|e| {
+        Error::other(format!("Sicherung vor dem Zurücksetzen fehlgeschlagen, nichts geändert: {e}"))
+    })?;
 
     let game_dir = paths::instance_game_dir(instance_id)?;
     let file = std::fs::File::open(&archive)?;

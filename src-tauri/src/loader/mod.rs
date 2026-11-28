@@ -482,4 +482,33 @@ mod tests {
             "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.10/forge-1.20.1-47.4.10-installer.jar"
         );
     }
+
+    /// Echte Profile aus den Installern (version.json) muessen durch die
+    /// eigene Startkette passen: Kennung, Eltern, Bibliotheken mit Adresse
+    /// und die Ignorierliste, die die Client-Jar unter `${version_name}.jar`
+    /// erwartet -- genau so heisst sie in `versions/<id>/<id>.jar`.
+    #[test]
+    fn echte_installer_profile_passen_zur_startkette() {
+        use crate::launch::args::{expand, Substitutions};
+        use crate::manifest::rules::RuleContext;
+        for (raw, kind, lv, mc) in [
+            (include_str!("fixtures/neoforge-21.1.200.json"), LoaderKind::NeoForge, "21.1.200", "1.21.1"),
+            (include_str!("fixtures/forge-1.20.1-47.4.10.json"), LoaderKind::Forge, "47.4.10", "1.20.1"),
+        ] {
+            let info: crate::manifest::VersionInfo = serde_json::from_str(raw).expect("Profil liest sich");
+            let id = kind.version_id(lv, mc);
+            assert_eq!(info.id, id);
+            assert_eq!(info.inherits_from.as_deref(), Some(mc));
+            assert!(info.libraries.iter().all(|l| !l.name.is_empty()));
+
+            let subs = Substitutions::new()
+                .set("version_name", &info.id)
+                .set("library_directory", "/L")
+                .set("classpath_separator", ":");
+            let jvm = expand(&info.arguments.as_ref().unwrap().jvm, &RuleContext::current(), &subs);
+            let ignore = jvm.iter().find(|a| a.starts_with("-DignoreList=")).expect("Ignorierliste");
+            assert!(ignore.contains(&format!("{id}.jar")), "{ignore}");
+            assert!(jvm.iter().all(|a| !a.contains("${")), "offene Platzhalter: {jvm:?}");
+        }
+    }
 }
