@@ -616,6 +616,11 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
           Jede Welt lässt sich einzeln sichern, duplizieren und löschen. Vor dem Löschen und Wiederherstellen
           wird automatisch gesichert.
         </p>
+        <Button icon="folder" disabled={running} busy={busy === "import"} onClick={() => void act("import", async () => {
+          const path = await api.packFiles.pick();
+          if (!path) return;
+          await api.worlds.import(id, path);
+        }, "Welt importiert")}>Welt importieren</Button>
       </div>
       {running && (
         <p className="pane__lead">Die Instanz läuft – Duplizieren, Löschen und Wiederherstellen sind gesperrt.</p>

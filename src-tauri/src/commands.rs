@@ -781,6 +781,12 @@ pub async fn duplicate_world(instance_id: String, folder: String) -> Result<Stri
 }
 
 #[tauri::command]
+pub async fn import_world(instance_id: String, source: String) -> Result<String> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::world::import_zip(&instance_id, &source)).await
+}
+
+#[tauri::command]
 pub async fn delete_world(instance_id: String, folder: String) -> Result<crate::world::WorldBackup> {
     ensure_not_running(&instance_id)?;
     blocking(move || crate::world::delete(&instance_id, &folder)).await

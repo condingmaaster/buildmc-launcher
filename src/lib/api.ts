@@ -162,6 +162,8 @@ export const worlds = {
   restore:       (instanceId: string, file: string) => call<void>("restore_world_backup", { instanceId, file }),
   removeBackup:  (instanceId: string, file: string) => call<void>("delete_world_backup", { instanceId, file }),
   duplicate:     (instanceId: string, folder: string) => call<string>("duplicate_world", { instanceId, folder }),
+  /** Importiert eine Welt aus einem .zip (nie überschreibend); gibt den Weltnamen zurück. */
+  import:        (instanceId: string, source: string) => call<string>("import_world", { instanceId, source }),
   remove:        (instanceId: string, folder: string) => call<WorldBackup>("delete_world", { instanceId, folder }),
 };
 

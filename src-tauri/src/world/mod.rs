@@ -323,6 +323,91 @@ pub fn delete(instance_id: &str, folder: &str) -> Result<WorldBackup> {
     Ok(b)
 }
 
+const MAX_IMPORT: u64 = 16 * 1024 * 1024 * 1024;
+
+/// Importiert eine Welt aus einem .zip (Sicherung oder Download). Erkannt wird die Welt
+/// an der `level.dat` -- im Wurzelordner des Archivs oder in genau einem Unterordner.
+/// Bestehende Welten werden nie angetastet ("Name (2)"); gibt den Zielnamen zurueck.
+pub fn import_zip(instance_id: &str, source: &str) -> Result<String> {
+    let src = Path::new(source);
+    let meta = std::fs::symlink_metadata(src).map_err(|_| Error::not_found("Die Datei gibt es nicht"))?;
+    if !meta.is_file() {
+        return Err(Error::other("Das ist keine Datei"));
+    }
+    let mut za = zip::ZipArchive::new(std::fs::File::open(src)?)
+        .map_err(|_| Error::other("Das ist kein gültiges Zip-Archiv"))?;
+    // Wurzel der Welt suchen: Pfad bis zur kuerzesten level.dat.
+    let mut root: Option<PathBuf> = None;
+    let mut total: u64 = 0;
+    for i in 0..za.len() {
+        let f = za.by_index(i)?;
+        total = total.saturating_add(f.size());
+        let Some(rel) = f.enclosed_name() else {
+            return Err(Error::other("Archiv enthält unzulässige Pfade"));
+        };
+        if !f.is_dir() && rel.file_name().is_some_and(|n| n == "level.dat") {
+            let parent = rel.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+            if root.as_ref().is_none_or(|r| parent.components().count() < r.components().count()) {
+                root = Some(parent);
+            }
+        }
+    }
+    if total > MAX_IMPORT {
+        return Err(Error::other("Das Archiv ist zu groß (über 16 GB entpackt)"));
+    }
+    let Some(root) = root else {
+        return Err(Error::other("Im Archiv liegt keine Welt (level.dat fehlt)"));
+    };
+    if root.components().count() > 1 {
+        return Err(Error::other("Die Welt liegt zu tief im Archiv verschachtelt"));
+    }
+    let base = match root.components().next() {
+        Some(std::path::Component::Normal(n)) => n.to_string_lossy().into_owned(),
+        _ => src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Welt".into()),
+    };
+    let base: String = base.trim().trim_start_matches('.').to_string();
+    if base.is_empty() || !paths::is_bare_name(&base) {
+        return Err(Error::other("Der Weltname im Archiv ist ungültig"));
+    }
+    let saves = saves_dir(instance_id)?;
+    paths::ensure_dir(&saves)?;
+    let mut name = base.clone();
+    let mut n = 2;
+    while saves.join(&name).exists() {
+        name = format!("{base} ({n})");
+        n += 1;
+    }
+    let staging = saves.join(format!(".restore-import-{}", stamp()));
+    let _ = std::fs::remove_dir_all(&staging);
+    let extract = (|| -> Result<()> {
+        std::fs::create_dir_all(&staging)?;
+        for i in 0..za.len() {
+            let mut f = za.by_index(i)?;
+            let Some(rel) = f.enclosed_name() else { continue };
+            let Ok(inner) = rel.strip_prefix(&root) else { continue };
+            if inner.as_os_str().is_empty() {
+                continue;
+            }
+            let out = staging.join(inner);
+            if f.is_dir() {
+                std::fs::create_dir_all(&out)?;
+            } else {
+                paths::ensure_parent(&out)?;
+                std::io::copy(&mut f, &mut std::fs::File::create(&out)?)?;
+            }
+        }
+        // Jede importierte Welt bekommt ihre eigene uid.dat.
+        let _ = std::fs::remove_file(staging.join("uid.dat"));
+        std::fs::rename(&staging, saves.join(&name))?;
+        Ok(())
+    })();
+    if let Err(e) = extract {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(e);
+    }
+    Ok(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,5 +500,27 @@ mod tests {
         paths::ensure_dir(&saves.join(".restore-123").join("Rest")).unwrap();
         let namen: Vec<String> = list(&id).unwrap().into_iter().map(|w| w.folder).collect();
         assert!(namen.iter().all(|n| !n.starts_with(".restore-")), "{namen:?}");
+    }
+
+    #[test]
+    fn import_aus_zip_nie_ueberschreibend() {
+        let id = temp("import");
+        let b = backup(&id, "Welt").unwrap();
+        let zip = backups_dir(&id).unwrap().join(&b.file);
+        let n1 = import_zip(&id, &zip.to_string_lossy()).unwrap();
+        assert_eq!(n1, "Welt (2)");
+        let n2 = import_zip(&id, &zip.to_string_lossy()).unwrap();
+        assert_eq!(n2, "Welt (3)");
+        let w = saves_dir(&id).unwrap().join("Welt (2)");
+        assert!(w.join("level.dat").is_file() && w.join("region").join("r.0.0.mca").is_file());
+        assert!(!w.join("uid.dat").exists());
+        // Kein Archiv / keine Welt
+        let kaputt = saves_dir(&id).unwrap().join("x.zip");
+        std::fs::write(&kaputt, b"kein zip").unwrap();
+        assert!(import_zip(&id, &kaputt.to_string_lossy()).is_err());
+        assert!(import_zip(&id, "/gibt/es/nicht.zip").is_err());
+        let namen: Vec<String> = list(&id).unwrap().into_iter().map(|w| w.folder).collect();
+        assert!(namen.iter().all(|n| !n.starts_with(".restore-")), "{namen:?}");
+        weg(&id);
     }
 }
