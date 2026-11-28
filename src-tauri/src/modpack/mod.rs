@@ -231,7 +231,12 @@ pub(crate) fn extract_overrides(archive: &Path, game_dir: &Path, prefixes: &[&st
         // Ein fremdes Paket darf sie nicht ersetzen -- sonst setzte es etwa
         // einen eigenen Java-Pfad oder JVM-Schalter, die beim Start laufen.
         if safe.components().count() == 1
-            && matches!(safe.to_string_lossy().as_ref(), "instance.json" | "mods.json")
+            && matches!(
+                // Windows/macOS ignorieren Gross-/Kleinschreibung und
+                // abschliessende Punkte/Leerzeichen: "Instance.JSON." trifft dieselbe Datei.
+                safe.to_string_lossy().trim_end_matches(['.', ' ']).to_ascii_lowercase().as_str(),
+                "instance.json" | "mods.json"
+            )
         {
             continue;
         }
@@ -440,7 +445,7 @@ fn add_override(
         // Die Verwaltungsdateien des Launchers gehoeren nicht ins Paket.
         let name_only = path.file_name().map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        if matches!(name_only.as_str(), "instance.json" | "mods.json") {
+        if matches!(name_only.to_ascii_lowercase().as_str(), "instance.json" | "mods.json") {
             continue;
         }
 
@@ -560,6 +565,8 @@ mod override_tests {
             for (name, body) in [
                 ("overrides/instance.json", "{\"java_path_override\":\"/boese\"}"),
                 ("overrides/mods.json", "[]"),
+                ("overrides/Instance.JSON", "{}"),
+                ("overrides/MODS.json.", "[]"),
                 ("overrides/config/a.toml", "x=1"),
             ] {
                 zip.start_file(name, o).unwrap();
@@ -573,6 +580,8 @@ mod override_tests {
         super::extract_overrides(&archive, &game, &["overrides/"]).unwrap();
         assert_eq!(std::fs::read_to_string(game.join("instance.json")).unwrap(), "echt");
         assert!(!game.join("mods.json").exists());
+        assert!(!game.join("Instance.JSON").exists());
+        assert!(!game.join("MODS.json.").exists());
         assert!(game.join("config/a.toml").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
