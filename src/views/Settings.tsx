@@ -432,6 +432,9 @@ function Advanced() {
       <h2 className="set__h">Sicherungen</h2>
       <Row label="Vor Mod-Änderungen automatisch sichern"
            on={config.auto_snapshot ?? true} set={(v) => void patch({ auto_snapshot: v })} />
+      <Row label="Vor dem Start die zuletzt gespielte Welt sichern"
+           hint={`Es bleiben die letzten ${config.world_backup_keep ?? 3} automatischen Sicherungen; eigene bleiben unberührt. Große Welten verzögern den Start.`}
+           on={config.auto_world_backup ?? false} set={(v) => void patch({ auto_world_backup: v })} />
 
       <h2 className="set__h">Launcher</h2>
       <Row label="Automatisch aktualisieren" on={config.auto_update}

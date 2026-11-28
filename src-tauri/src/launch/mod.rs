@@ -410,6 +410,17 @@ pub async fn start(
 
     process::note(instance_id, &format!("Konto: {}", account.username), &events);
 
+    // Vor dem Spielen die zuletzt gespielte Welt sichern (optional, Fehler stoppen den Start nicht).
+    if config.auto_world_backup {
+        let (id, keep) = (instance_id.to_string(), config.world_backup_keep);
+        match tokio::task::spawn_blocking(move || crate::world::auto_backup(&id, keep)).await {
+            Ok(Ok(Some(b))) => process::note(instance_id, &format!("Welt „{}“ gesichert", b.world), &events),
+            Ok(Ok(None)) => {}
+            Ok(Err(e)) => process::note(instance_id, &format!("Weltsicherung fehlgeschlagen ({e}) -- Start läuft weiter"), &events),
+            Err(_) => {}
+        }
+    }
+
     // 2. Versions-JSON -- sie sagt, welches Java gebraucht wird
     let version_id = instance.launch_version();
     process::note(instance_id, &format!("Version {version_id} wird aufgelöst"), &events);

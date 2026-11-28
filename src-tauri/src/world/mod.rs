@@ -194,6 +194,43 @@ pub fn backup(instance_id: &str, folder: &str) -> Result<WorldBackup> {
     })
 }
 
+const AUTO_FILE: &str = "auto-welten.json";
+const MAX_AUTO: usize = 20;
+
+fn auto_list(dir: &Path) -> Vec<String> {
+    std::fs::read(dir.join(AUTO_FILE))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
+        .unwrap_or_default()
+}
+
+/// Sichert vor dem Spielstart die zuletzt geaenderte Welt und raeumt aeltere
+/// automatische Sicherungen ab (handgemachte bleiben unangetastet: nur Dateien aus
+/// `auto-welten.json` werden je Instanz auf `keep` gekuerzt). `None`, wenn es keine Welt gibt.
+pub fn auto_backup(instance_id: &str, keep: u8) -> Result<Option<WorldBackup>> {
+    let keep = (keep as usize).clamp(1, MAX_AUTO);
+    let worlds = match list(instance_id) {
+        Ok(w) => w,
+        Err(_) => return Ok(None),
+    };
+    let Some(w) = worlds.into_iter().filter(|w| w.valid).max_by_key(|w| w.modified) else {
+        return Ok(None);
+    };
+    let b = backup(instance_id, &w.folder)?;
+    let dir = backups_dir(instance_id)?;
+    let mut names = auto_list(&dir);
+    names.push(b.file.clone());
+    while names.len() > keep {
+        let old = names.remove(0);
+        // Nur Namen aus unserer Liste und nur einfache Dateinamen loeschen.
+        if !old.contains(['/', '\\']) && old.ends_with(".zip") {
+            let _ = std::fs::remove_file(dir.join(&old));
+        }
+    }
+    crate::store::write(&dir.join(AUTO_FILE), &names)?;
+    Ok(Some(b))
+}
+
 pub fn list_backups(instance_id: &str) -> Result<Vec<WorldBackup>> {
     let dir = backups_dir(instance_id)?;
     let mut out = Vec::new();
@@ -455,6 +492,25 @@ mod tests {
     fn weg(id: &str) {
         let _ = std::fs::remove_dir_all(paths::instance_dir(id).unwrap());
         let _ = std::fs::remove_dir_all(paths::snapshots().unwrap().join(id));
+    }
+
+    #[test]
+    fn auto_sicherung_kuerzt_nur_eigene() {
+        let id = temp("auto");
+        let hand = backup(&id, "Welt").unwrap();
+        for _ in 0..4 {
+            assert!(auto_backup(&id, 2).unwrap().is_some());
+        }
+        let dir = backups_dir(&id).unwrap();
+        assert_eq!(auto_list(&dir).len(), 2);
+        let alle = list_backups(&id).unwrap();
+        assert_eq!(alle.len(), 3, "handgemachte + 2 automatische");
+        assert!(alle.iter().any(|b| b.file == hand.file));
+        weg(&id);
+        let leer = "welt-leer-auto-test";
+        paths::ensure_dir(&paths::instance_game_dir(leer).unwrap()).unwrap();
+        assert!(auto_backup(leer, 3).unwrap().is_none());
+        weg(leer);
     }
 
     #[test]

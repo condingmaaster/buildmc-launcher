@@ -271,7 +271,7 @@ const CONFIG: Config = {
   performance_mode: false, high_process_priority: false,
   easter_eggs_enabled: true, easter_egg_frequency: 3,
   ai_reasoning: true, ai_tools: true,
-  language: "de", auto_snapshot: true, snapshot_keep: 5,
+  language: "de", auto_snapshot: true, snapshot_keep: 5, auto_world_backup: false, world_backup_keep: 3,
   mod_update_check: true, curseforge_enabled: true, telemetry_overlay: true,
 };
 

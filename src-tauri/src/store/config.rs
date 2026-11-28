@@ -13,6 +13,7 @@ fn d_accent() -> String { "#7c5cff".into() }
 fn d_theme() -> String { "dark".into() }
 fn d_egg_freq() -> u8 { 3 }
 fn d_snapshot_keep() -> u8 { 5 }
+fn d_world_keep() -> u8 { 3 }
 fn d_language() -> String { "de".into() }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -104,6 +105,11 @@ pub struct Config {
     /// Eigene Microsoft-Anmeldung statt Übergabe an den offiziellen Launcher.
     /// Seit der Mojang-Freigabe (0.4.8) standardmäßig an.
     pub own_login: bool,
+
+    /// Vor dem Start die zuletzt gespielte Welt sichern (Weltsicherungen der Instanz).
+    pub auto_world_backup: bool,
+    /// Wie viele automatische Weltsicherungen je Instanz bleiben.
+    pub world_backup_keep: u8,
 }
 
 fn d_edition() -> String { "java".into() }
@@ -145,6 +151,8 @@ impl Default for Config {
             security_auto_scan: false,
             default_edition: d_edition(),
             own_login: true,
+            auto_world_backup: false,
+            world_backup_keep: d_world_keep(),
         }
     }
 }

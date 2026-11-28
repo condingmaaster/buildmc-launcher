@@ -443,6 +443,8 @@ export interface Config {
   default_edition?: "java" | "bedrock" | "rust" | "bhh";
   /** Eigene Microsoft-Anmeldung; aus bis zur Freigabe der App-ID durch Mojang. */
   own_login?: boolean;
+  auto_world_backup?: boolean;
+  world_backup_keep?: number;
 }
 
 /* ---- Rust-Edition (Horizon) -------------------------------------------- */
