@@ -191,6 +191,8 @@ pub fn run() {
             // Selbstaktualisierung
             commands::check_for_update,
             commands::download_and_install_update,
+            commands::apply_update,
+            commands::app_version,
             // Modrinth
             commands::get_project_info,
             commands::get_fabric_versions,

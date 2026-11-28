@@ -17,7 +17,7 @@ import type {
   CrashReport, Instance, InstalledMod, JavaInfo, SearchIntent,
   JoinTarget, LanServer, Loader, LoaderVersion, ModVersion, Progress, ProjectType,
   ResolvePlan, RunningBedrockInstance, RunningInstance, SavedServer, SearchResult, ServerStatus,
-  Snapshot, Telemetry, World, WorldBackup, WorldInfo, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
+  Snapshot, Telemetry, UpdateInfo, World, WorldBackup, WorldInfo, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
 } from "./types";
 
 /* ---- Sonstiges --------------------------------------------------------- */
@@ -294,11 +294,15 @@ export const settings = {
 };
 
 export const updater = {
-  check:   () => call<{ version: string; url: string; notes: string } | null>("check_for_update"), // 0.1.3
-  /** Laedt das Paket herunter und gibt den Pfad der fertigen Datei zurueck --
-      eingespielt wird bewusst nicht automatisch, das bleibt dem Nutzer. */
+  check:   () => call<UpdateInfo | null>("check_for_update"),                          // 0.1.3
+  /** Nur herunterladen, Pfad der fertigen Datei zurueck -- fuer
+      Installationen, die sich nicht selbst einspielen koennen. */
   install: (url: string, filename?: string) =>
     call<string>("download_and_install_update", { url, filename }),                     // 0.1.3
+  /** Laedt, prueft und spielt ein; der Launcher beendet sich danach und
+      startet in der neuen Fassung wieder. */
+  apply:   () => call<void>("apply_update"),
+  version: () => call<string>("app_version"),
 };
 
 /* ---- Assistent -------------------------------------------------------- */

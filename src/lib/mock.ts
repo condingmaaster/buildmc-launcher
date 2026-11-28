@@ -728,7 +728,15 @@ const handlers: Record<string, (a: any) => unknown> = {
     await loadIcons(CATALOG.mod.slice(0, n).map(([, , , slug]) => slug ?? ""));
     return installed(n).filter((m) => m.update_available);
   },
-  check_for_update: () => null,
+  check_for_update: () => ({
+    version: "v0.6.0", name: "BuildMC Launcher v0.6.0", notes: "", size: 9_800_000,
+    url: "https://example.org/BuildMC_Launcher_0.6.0_amd64.deb", filename: "BuildMC_Launcher_0.6.0_amd64.deb",
+    prerelease: false, install: "deb", sha256: null,
+    summary: ["Welten-Reiter mit Sicherung und Wiederherstellung", "Mod-Profile und Mod-Vergleich",
+              "Forge und NeoForge starten mit dem passenden Java"],
+  }),
+  apply_update: async () => { await new Promise((r) => setTimeout(r, 1500)); },
+  app_version: () => "0.5.0",
 
   add_offline_account: ({ username }: { username: string }): Account => {
     const acc: Account = {

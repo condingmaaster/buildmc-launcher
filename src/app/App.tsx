@@ -3,6 +3,7 @@ import { useApp } from "../lib/store";
 import { Rail } from "./Rail";
 import { Toasts } from "./Toasts";
 import { DownloadBar } from "./DownloadBar";
+import { UpdateNotice } from "./UpdateNotice";
 import { Library } from "../views/Library";
 import { InstanceDetail } from "../views/InstanceDetail";
 import { Browse } from "../views/Browse";
@@ -42,6 +43,7 @@ export function App() {
       </main>
       <Toasts />
       <DownloadBar />
+      <UpdateNotice />
     </div>
   );
 }

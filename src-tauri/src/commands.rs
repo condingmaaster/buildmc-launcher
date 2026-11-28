@@ -1396,9 +1396,10 @@ pub async fn import_foreign_instance(path: String) -> Result<InstanceConfig> {
 
 #[tauri::command]
 pub async fn check_for_update() -> Result<Option<crate::update::UpdateInfo>> {
-    // Die Store-Fassung (BUILDMC_STORE beim Bauen gesetzt) aktualisiert der
-    // Microsoft Store; ein eigener Hinweis auf GitHub-Pakete waere dort falsch.
-    if option_env!("BUILDMC_STORE").is_some() {
+    // Die Store-Fassung aktualisiert der Microsoft Store; ein Hinweis auf
+    // eine Webseiten-Fassung, die im Store noch gar nicht freigegeben ist,
+    // waere dort falsch.
+    if crate::update::is_store_build() {
         return Ok(None);
     }
     let config = crate::store::load_config();
@@ -1408,17 +1409,45 @@ pub async fn check_for_update() -> Result<Option<crate::update::UpdateInfo>> {
     Ok(found.filter(|u| config.skipped_update_version.as_deref() != Some(u.version.as_str())))
 }
 
-/// Laedt das Paket herunter und gibt den Pfad zurueck.
-///
-/// Eingespielt wird bewusst nicht: eine laufende Anwendung durch sich
-/// selbst zu ersetzen ist heikel, und ein Paketverwalter will gefragt
-/// werden. Der letzte Schritt bleibt beim Nutzer.
+#[tauri::command]
+pub fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// Laedt das Paket herunter und gibt den Pfad zurueck (fuer Installationen,
+/// die sich nicht selbst aktualisieren koennen).
 #[tauri::command]
 pub async fn download_and_install_update(url: String, filename: Option<String>) -> Result<String> {
     let name = filename.unwrap_or_else(|| {
         url.rsplit('/').next().unwrap_or("update").to_string()
     });
     crate::update::download(&url, &name).await
+}
+
+/// Laedt das passende Paket, prueft es und spielt es ein; danach beendet
+/// sich der Launcher, damit der Installer ihn ersetzen kann.
+///
+/// Prueft selbst noch einmal nach, statt URL und Art vom Fenster zu
+/// uebernehmen: eingespielt wird nur, was die Release-Liste hergibt.
+#[tauri::command]
+pub async fn apply_update(app: tauri::AppHandle) -> Result<()> {
+    if crate::update::is_store_build() {
+        return Err(crate::Error::other("Die Store-Fassung aktualisiert der Microsoft Store"));
+    }
+    let info = crate::update::check(env!("CARGO_PKG_VERSION"), false)
+        .await?
+        .ok_or_else(|| crate::Error::other("Kein Update mehr verfügbar"))?;
+    let path = crate::update::download_checked(&info.url, &info.filename, info.sha256.as_deref()).await?;
+    let kind = info.install;
+    tokio::task::spawn_blocking(move || crate::update::apply(std::path::Path::new(&path), kind))
+        .await
+        .map_err(|e| crate::Error::other(e.to_string()))??;
+    // Kurz warten, damit das Fenster die Rueckmeldung noch zeichnet.
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        app.exit(0);
+    });
+    Ok(())
 }
 
 /// Anmeldung im Fenster statt über einen Gerätecode.

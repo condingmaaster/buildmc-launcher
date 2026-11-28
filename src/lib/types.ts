@@ -696,3 +696,19 @@ export type AiLogEvent =
   | { session_id: string; step: string; kind: "retry"; reason: string }
   | { session_id: string; step: string; kind: "done";
       prompt_tokens: number; completion_tokens: number };
+
+/** Neuere Fassung des Launchers (update::UpdateInfo). */
+export interface UpdateInfo {
+  version: string;
+  name: string;
+  notes: string;
+  url: string;
+  filename: string;
+  size: number;
+  prerelease: boolean;
+  /** Bis zu drei Zeilen aus den Versionshinweisen. */
+  summary: string[];
+  /** Wie dieser Launcher installiert ist; "manual" kann nicht selbst einspielen. */
+  install: "nsis" | "msi" | "deb" | "appimage" | "manual";
+  sha256: string | null;
+}
