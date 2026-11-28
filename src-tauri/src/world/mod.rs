@@ -381,6 +381,7 @@ pub fn import_zip(instance_id: &str, source: &str) -> Result<String> {
     let _ = std::fs::remove_dir_all(&staging);
     let extract = (|| -> Result<()> {
         std::fs::create_dir_all(&staging)?;
+        let mut written: u64 = 0;
         for i in 0..za.len() {
             let mut f = za.by_index(i)?;
             let Some(rel) = f.enclosed_name() else { continue };
@@ -393,7 +394,12 @@ pub fn import_zip(instance_id: &str, source: &str) -> Result<String> {
                 std::fs::create_dir_all(&out)?;
             } else {
                 paths::ensure_parent(&out)?;
-                std::io::copy(&mut f, &mut std::fs::File::create(&out)?)?;
+                // Tatsaechlich entpackte Bytes zaehlen -- die Groessenangabe im Archiv kann luegen.
+                let mut reader = std::io::Read::take(&mut f, MAX_IMPORT - written + 1);
+                written += std::io::copy(&mut reader, &mut std::fs::File::create(&out)?)?;
+                if written > MAX_IMPORT {
+                    return Err(Error::other("Das Archiv ist zu groß (über 16 GB entpackt)"));
+                }
             }
         }
         // Jede importierte Welt bekommt ihre eigene uid.dat.
