@@ -31,6 +31,7 @@ pub mod store;
 pub mod update;
 pub mod configfiles;
 pub mod packfiles;
+pub mod serverlist;
 pub mod storage;
 pub mod screenshot;
 pub mod world;
@@ -130,6 +131,11 @@ pub fn run() {
             commands::read_config_file,
             commands::write_config_file,
             commands::restore_config_file,
+            commands::list_instance_servers,
+            commands::add_instance_server,
+            commands::update_instance_server,
+            commands::remove_instance_server,
+            commands::shift_instance_server,
             commands::storage_usage,
             commands::clean_storage,
             commands::list_screenshots,

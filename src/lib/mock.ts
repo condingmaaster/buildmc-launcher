@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, ConfigFile, PackFile, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, InstServer, ConfigFile, PackFile, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -811,6 +811,31 @@ const handlers: Record<string, (a: any) => unknown> = {
     CONFIG_BAK[path] = CONFIGS[path] ?? "";
     CONFIGS[path] = alt;
   },
+  list_instance_servers: (): InstServer[] => INST_SERVERS.map((x) => ({ ...x })),
+  add_instance_server: ({ name, ip }: { name: string; ip: string }) => {
+    const a = String(ip).trim();
+    if (!a) throw new Error("Bitte eine Serveradresse angeben");
+    if (INST_SERVERS.some((x) => x.ip.toLowerCase() === a.toLowerCase())) throw new Error("Diese Adresse steht schon in der Liste");
+    INST_SERVERS.push({ name: String(name).trim() || a, ip: a, hidden: false });
+  },
+  update_instance_server: ({ index, name, ip }: { index: number; name: string; ip: string }) => {
+    const e = INST_SERVERS[index];
+    if (!e) throw new Error("Diesen Eintrag gibt es nicht");
+    const a = String(ip).trim();
+    if (!a) throw new Error("Bitte eine Serveradresse angeben");
+    if (INST_SERVERS.some((x, i) => i !== index && x.ip.toLowerCase() === a.toLowerCase())) throw new Error("Diese Adresse steht schon in der Liste");
+    e.ip = a;
+    e.name = String(name).trim() || a;
+  },
+  remove_instance_server: ({ index }: { index: number }) => {
+    if (!INST_SERVERS[index]) throw new Error("Diesen Eintrag gibt es nicht");
+    INST_SERVERS.splice(index, 1);
+  },
+  shift_instance_server: ({ index, up }: { index: number; up: boolean }) => {
+    const t = up ? index - 1 : index + 1;
+    if (!INST_SERVERS[index] || t < 0 || t >= INST_SERVERS.length) return;
+    [INST_SERVERS[index], INST_SERVERS[t]] = [INST_SERVERS[t]!, INST_SERVERS[index]!];
+  },
   storage_usage: (): StorageEntry[] => STORAGE.map((e) => ({ ...e })).sort((a, b) => b.size_bytes - a.size_bytes),
   clean_storage: ({ folder }: { folder: string }): number => {
     const e = STORAGE.find((x) => x.folder === folder && x.cleanable);
@@ -855,6 +880,10 @@ const CONFIGS: Record<string, string> = {
   "config/lithium.properties": "mixin.ai.pathing=true\n",
 };
 const CONFIG_BAK: Record<string, string> = {};
+const INST_SERVERS: InstServer[] = [
+  { name: "Hypixel", ip: "mc.hypixel.net", hidden: false },
+  { name: "Freunde-Server", ip: "play.example.org:25570", hidden: false },
+];
 const STORAGE: StorageEntry[] = [
   { folder: "mods", size_bytes: 210_000_000, files: 64, cleanable: false },
   { folder: "saves", size_bytes: 180_000_000, files: 1200, cleanable: false },

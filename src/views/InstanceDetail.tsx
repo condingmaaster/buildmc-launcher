@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModProblem, ConfigFile, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModProblem, InstServer, ConfigFile, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "konfig" | "speicher" | "screenshots" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "konfig" | "server" | "speicher" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -78,6 +78,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "welten",         label: "Welten", icon: "folder" },
             { value: "pakete",        label: "Pakete", icon: "grid" },
             { value: "konfig",         label: "Konfig", icon: "gear" },
+            { value: "server",         label: "Server", icon: "server" },
             { value: "speicher",      label: "Speicher", icon: "chip" },
             { value: "screenshots",   label: "Screenshots", icon: "camera" },
             { value: "sicherungen",    label: "Sicherungen", icon: "camera" },
@@ -94,6 +95,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "welten"        && <Worlds id={id} running={running} notify={notify} />}
         {tab === "pakete"        && <Packs id={id} running={running} notify={notify} />}
         {tab === "konfig"        && <ConfigEditor id={id} running={running} notify={notify} />}
+        {tab === "server"        && <ServerList id={id} running={running} notify={notify} />}
         {tab === "speicher"      && <Storage id={id} running={running} notify={notify} />}
         {tab === "screenshots"   && <Screenshots id={id} notify={notify} />}
         {tab === "sicherungen"   && <Snapshots id={id} notify={notify} />}
@@ -554,6 +556,80 @@ const FOLDER_LABEL: Record<string, string> = {
   logs: "Protokolle", "crash-reports": "Absturzberichte", screenshots: "Screenshots",
   config: "Konfiguration", "": "Lose Dateien",
 };
+
+function ServerList({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const [rows, setRows] = useState<InstServer[] | null>(null);
+  const [name, setName] = useState("");
+  const [ip, setIp] = useState("");
+  const [editing, setEditing] = useState<number | null>(null);
+  const [status, setStatus] = useState<Record<string, string>>({});
+
+  const load = () => { void api.instServers.list(id).then(setRows).catch(() => setRows([])); };
+  useEffect(load, [id]);
+
+  async function run(fn: () => Promise<void>, ok?: string) {
+    try {
+      await fn();
+      if (ok) notify({ kind: "ok", title: ok });
+    } catch (err) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(err) });
+    } finally {
+      load();
+    }
+  }
+
+  async function save() {
+    if (editing === null) await run(() => api.instServers.add(id, name, ip), "Server hinzugefügt");
+    else await run(() => api.instServers.update(id, editing, name, ip), "Gespeichert");
+    setName(""); setIp(""); setEditing(null);
+  }
+
+  async function ping(s: InstServer) {
+    setStatus((m) => ({ ...m, [s.ip]: "…" }));
+    try {
+      const r = await api.servers.ping(s.ip);
+      setStatus((m) => ({ ...m, [s.ip]: r.online ? `online · ${r.players_online}/${r.players_max} · ${r.latency_ms} ms` : "nicht erreichbar" }));
+    } catch {
+      setStatus((m) => ({ ...m, [s.ip]: "nicht erreichbar" }));
+    }
+  }
+
+  return (
+    <section className="pane">
+      <p className="pane__lead">
+        Die Serverliste dieser Instanz (servers.dat) – so erscheinen die Server beim Start im Spiel.
+      </p>
+      {running && <p className="pane__lead">Die Instanz läuft – Änderungen sind gesperrt, das Spiel würde sie überschreiben.</p>}
+      <div className="pane__bar">
+        <input className="input" placeholder="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="input" placeholder="Adresse, z. B. mc.beispiel.de:25565" value={ip} onChange={(e) => setIp(e.target.value)} />
+        <Button size="sm" icon="plus" disabled={running || !ip.trim()} onClick={() => void save()}>
+          {editing === null ? "Hinzufügen" : "Speichern"}
+        </Button>
+        {editing !== null && <Button size="sm" onClick={() => { setEditing(null); setName(""); setIp(""); }}>Abbrechen</Button>}
+      </div>
+      {rows && !rows.length && <p className="mod__file">Noch keine Server in der Liste.</p>}
+      <ul className="snaps">
+        {(rows ?? []).map((s, i) => (
+          <li className="snap" key={`${i}-${s.ip}`}>
+            <Icon name="server" size={16} />
+            <div className="mod__id">
+              <span className="mod__name u-truncate">{s.name}{s.hidden ? " (ausgeblendet)" : ""}</span>
+              <span className="mod__file">{s.ip}{status[s.ip] ? ` · ${status[s.ip]}` : ""}</span>
+            </div>
+            <Button size="sm" onClick={() => void ping(s)}>Prüfen</Button>
+            <Button size="sm" disabled={running || i === 0} onClick={() => void run(() => api.instServers.shift(id, i, true))}>↑</Button>
+            <Button size="sm" disabled={running || i === (rows?.length ?? 0) - 1} onClick={() => void run(() => api.instServers.shift(id, i, false))}>↓</Button>
+            <Button size="sm" disabled={running} onClick={() => { setEditing(i); setName(s.name); setIp(s.ip); }}>Ändern</Button>
+            <Button size="sm" icon="trash" disabled={running} onClick={() => {
+              if (window.confirm(`„${s.name}“ aus der Liste entfernen?`)) void run(() => api.instServers.remove(id, i), "Entfernt");
+            }}>Entfernen</Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function Storage({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
   const [rows, setRows] = useState<StorageEntry[] | null>(null);

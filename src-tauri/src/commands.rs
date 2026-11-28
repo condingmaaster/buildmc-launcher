@@ -820,6 +820,35 @@ pub async fn restore_config_file(instance_id: String, path: String) -> Result<()
 }
 
 #[tauri::command]
+pub async fn list_instance_servers(instance_id: String) -> Result<Vec<crate::serverlist::InstServer>> {
+    blocking(move || crate::serverlist::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn add_instance_server(instance_id: String, name: String, ip: String) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::serverlist::add(&instance_id, &name, &ip)).await
+}
+
+#[tauri::command]
+pub async fn update_instance_server(instance_id: String, index: usize, name: String, ip: String) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::serverlist::update(&instance_id, index, &name, &ip)).await
+}
+
+#[tauri::command]
+pub async fn remove_instance_server(instance_id: String, index: usize) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::serverlist::remove(&instance_id, index)).await
+}
+
+#[tauri::command]
+pub async fn shift_instance_server(instance_id: String, index: usize, up: bool) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::serverlist::shift(&instance_id, index, up)).await
+}
+
+#[tauri::command]
 pub async fn storage_usage(instance_id: String) -> Result<Vec<crate::storage::StorageEntry>> {
     blocking(move || crate::storage::usage(&instance_id)).await
 }

@@ -302,6 +302,13 @@ export interface PackFile {
   active: boolean;
 }
 
+export interface InstServer {
+  name: string;
+  ip: string;
+  /** In der Spielliste ausgeblendet (servers.dat). */
+  hidden: boolean;
+}
+
 export interface StorageEntry {
   /** Ordnername im Spielverzeichnis; leer = lose Dateien. */
   folder: string;

@@ -9,7 +9,7 @@
 
 import { call, on } from "./bridge";
 import type {
-  ModProblem, ConfigFile, PackFile, Screenshot, StorageEntry,
+  ModProblem, InstServer, ConfigFile, PackFile, Screenshot, StorageEntry,
   Account, AiLogEvent, AiModel, AiStatus, AssistantSession, BedrockInstance, BedrockStatus,
   BedrockVersion, ConflictExplanation, Config,
   CrashDiagnosis, DeviceLoginPoll,
@@ -91,6 +91,15 @@ export const configFiles = {
   write:   (instanceId: string, path: string, content: string) =>
              call<void>("write_config_file", { instanceId, path, content }),
   restore: (instanceId: string, path: string) => call<void>("restore_config_file", { instanceId, path }),
+};
+
+export const instServers = {
+  list:   (instanceId: string) => call<InstServer[]>("list_instance_servers", { instanceId }),
+  add:    (instanceId: string, name: string, ip: string) => call<void>("add_instance_server", { instanceId, name, ip }),
+  update: (instanceId: string, index: number, name: string, ip: string) =>
+            call<void>("update_instance_server", { instanceId, index, name, ip }),
+  remove: (instanceId: string, index: number) => call<void>("remove_instance_server", { instanceId, index }),
+  shift:  (instanceId: string, index: number, up: boolean) => call<void>("shift_instance_server", { instanceId, index, up }),
 };
 
 export const storage = {
