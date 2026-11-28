@@ -285,6 +285,9 @@ export interface ModProblem {
   message: string;
 }
 
+export interface ModProfile { name: string; on: string[]; off: string[] }
+export interface ModProfileResult { enabled: number; disabled: number; missing: number; unknown: number }
+
 export interface ModDiffEntry {
   name: string;
   filename_a: string | null;

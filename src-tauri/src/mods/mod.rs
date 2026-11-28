@@ -6,6 +6,7 @@ pub mod jar;
 pub mod listing;
 pub mod meta;
 pub mod plan;
+pub mod profiles;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

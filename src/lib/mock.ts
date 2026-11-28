@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -805,6 +805,24 @@ const handlers: Record<string, (a: any) => unknown> = {
     return out;
   },
   copy_mod_between: () => undefined,
+  list_mod_profiles: ({ instanceId }: { instanceId: string }): ModProfile[] =>
+    [...(PROFILES[instanceId] ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+  save_mod_profile: ({ instanceId, name }: { instanceId: string; name: string }) => {
+    const n = name.trim();
+    if (!n || n.length > 60) throw new Error("Der Profilname ist leer oder zu lang");
+    const mods = installed(INSTANCES.find((x) => x.id === instanceId)?.mods.length ?? 0);
+    const list = (PROFILES[instanceId] ??= []).filter((p) => p.name.toLowerCase() !== n.toLowerCase());
+    list.push({ name: n, on: mods.filter((m) => m.enabled).map((m) => m.filename), off: mods.filter((m) => !m.enabled).map((m) => m.filename) });
+    PROFILES[instanceId] = list;
+  },
+  delete_mod_profile: ({ instanceId, name }: { instanceId: string; name: string }) => {
+    PROFILES[instanceId] = (PROFILES[instanceId] ?? []).filter((p) => p.name !== name);
+  },
+  apply_mod_profile: ({ instanceId, name }: { instanceId: string; name: string }): ModProfileResult => {
+    const p = (PROFILES[instanceId] ?? []).find((x) => x.name === name);
+    if (!p) throw new Error("Profil nicht gefunden");
+    return { enabled: 1, disabled: 2, missing: 0, unknown: 0 };
+  },
   export_mod_list: ({ instanceId }: { instanceId: string }): string => {
     const i = INSTANCES.find((x) => x.id === instanceId);
     const mods = installed(i?.mods.length ?? 0).filter((m) => m.enabled);
@@ -948,6 +966,7 @@ const INST_SERVERS: InstServer[] = [
   { name: "Hypixel", ip: "mc.hypixel.net", hidden: false },
   { name: "Freunde-Server", ip: "play.example.org:25570", hidden: false },
 ];
+const PROFILES: Record<string, ModProfile[]> = {};
 const NOTES: Record<string, string> = {};
 const STORAGE: StorageEntry[] = [
   { folder: "mods", size_bytes: 210_000_000, files: 64, cleanable: false },

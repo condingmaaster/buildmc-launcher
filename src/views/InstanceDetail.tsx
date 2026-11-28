@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProfile, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
 type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "vorlagen" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
@@ -113,6 +113,74 @@ export function InstanceDetail({ id }: { id: string }) {
 
 /* ---- Mods ------------------------------------------------------------ */
 
+/* Mod-Profile: benannte Zustände (welche Mods an/aus), Wechsel per Klick. */
+function ModProfiles({ id, running, notify, onChanged }: {
+  id: string; running: boolean; notify: (n: { kind: "ok" | "risk" | "info"; title: string; detail?: string }) => void; onChanged: () => void;
+}) {
+  const [list, setList] = useState<ModProfile[]>([]);
+  const [name, setName] = useState("");
+  const reload = () => void api.modCheck.profiles(id).then(setList).catch((e) =>
+    notify({ kind: "risk", title: "Profile ließen sich nicht lesen", detail: String(e) }));
+  useEffect(reload, [id]);
+
+  async function save() {
+    try {
+      await api.modCheck.saveProfile(id, name);
+      notify({ kind: "ok", title: `Profil „${name.trim()}“ gespeichert` });
+      setName("");
+      reload();
+    } catch (e) {
+      notify({ kind: "risk", title: "Speichern fehlgeschlagen", detail: String(e) });
+    }
+  }
+  async function apply(p: ModProfile) {
+    try {
+      const r = await api.modCheck.applyProfile(id, p.name);
+      const parts = [`${r.enabled} eingeschaltet`, `${r.disabled} ausgeschaltet`];
+      if (r.unknown) parts.push(`${r.unknown} unverändert (nicht im Profil)`);
+      if (r.missing) parts.push(`${r.missing} Datei(en) des Profils fehlen`);
+      notify({ kind: "ok", title: `Profil „${p.name}“ angewendet`, detail: parts.join(" · ") });
+      onChanged();
+    } catch (e) {
+      notify({ kind: "risk", title: "Anwenden fehlgeschlagen", detail: String(e) });
+    }
+  }
+  async function remove(p: ModProfile) {
+    try {
+      await api.modCheck.deleteProfile(id, p.name);
+      reload();
+    } catch (e) {
+      notify({ kind: "risk", title: "Löschen fehlgeschlagen", detail: String(e) });
+    }
+  }
+
+  return (
+    <div className="modcmp" role="region" aria-label="Mod-Profile">
+      <div className="modcmp__bar">
+        <input className="input" value={name} maxLength={60} placeholder="Neues Profil aus dem aktuellen Zustand …"
+               aria-label="Profilname" onChange={(e) => setName(e.target.value)} />
+        <Button size="sm" tone="primary" disabled={!name.trim()} onClick={() => void save()}>Speichern</Button>
+      </div>
+      {list.length === 0 ? (
+        <p className="mod__file">Noch keine Profile. Schalte Mods nach Wunsch an oder aus und speichere den Zustand, z. B. „Leicht“ oder „Mit Shadern“.</p>
+      ) : (
+        <ul className="modcmp__group">
+          {list.map((p) => (
+            <li key={p.name}>
+              <span className="u-truncate"><strong>{p.name}</strong> <span className="mod__file">{p.on.length} an · {p.off.length} aus</span></span>
+              <span>
+                <Button size="sm" disabled={running} onClick={() => void apply(p)}>Anwenden</Button>{" "}
+                <Button size="sm" onClick={() => void remove(p)}>Löschen</Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mod__file">Ein Profil schaltet nur um (nichts wird gelöscht oder geladen). Mods, die das Profil nicht kennt, bleiben unverändert.</p>
+    </div>
+  );
+}
+
 /* Vergleich dieser Instanz (links) mit einer anderen (rechts); Mods lassen sich in diese Instanz übernehmen. */
 function ModCompare({ id, notify, onChanged }: { id: string; notify: (t: any) => void; onChanged: () => void }) {
   const instances = useApp((s) => s.instances);
@@ -199,11 +267,13 @@ function ModCompare({ id, notify, onChanged }: { id: string; notify: (t: any) =>
 }
 
 function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
+  const running = useApp((s) => s.running.some((r) => r.instance_id === id));
   const [mods, setMods] = useState<InstalledMod[] | null>(null);
   const [filter, setFilter] = useState("");
   const [problems, setProblems] = useState<ModProblem[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [cmpOpen, setCmpOpen] = useState(false);
+  const [profOpen, setProfOpen] = useState(false);
 
   async function runCheck() {
     setChecking(true);
@@ -258,6 +328,7 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
         <Button size="sm" icon="check" busy={checking} onClick={() => void runCheck()}>Prüfen</Button>
         <Button size="sm" icon="puzzle" onClick={() => setCmpOpen((v) => !v)}>Vergleichen</Button>
         <Button size="sm" icon="check" onClick={() => void copyList()}>Liste kopieren</Button>
+        <Button size="sm" icon="list" onClick={() => setProfOpen((v) => !v)}>Profile</Button>
         {outdated.length > 0 && (
           <Button tone="primary" size="sm" icon="refresh"
                   onClick={() => void api.mods.updateAll(id).then(() => {
@@ -269,6 +340,7 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
         )}
       </div>
 
+      {profOpen && <ModProfiles id={id} running={running} notify={notify} onChanged={load} />}
       {cmpOpen && <ModCompare id={id} notify={notify} onChanged={load} />}
 
       {problems && (

@@ -792,6 +792,27 @@ pub async fn export_mod_list(instance_id: String, include_disabled: bool) -> Res
 }
 
 #[tauri::command]
+pub async fn list_mod_profiles(instance_id: String) -> Result<Vec<crate::mods::profiles::ModProfile>> {
+    blocking(move || crate::mods::profiles::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn save_mod_profile(instance_id: String, name: String) -> Result<()> {
+    blocking(move || crate::mods::profiles::save_current(&instance_id, &name)).await
+}
+
+#[tauri::command]
+pub async fn delete_mod_profile(instance_id: String, name: String) -> Result<()> {
+    blocking(move || crate::mods::profiles::delete(&instance_id, &name)).await
+}
+
+#[tauri::command]
+pub async fn apply_mod_profile(instance_id: String, name: String) -> Result<crate::mods::profiles::ApplyResult> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::mods::profiles::apply(&instance_id, &name)).await
+}
+
+#[tauri::command]
 pub async fn compare_mods(instance_a: String, instance_b: String) -> Result<crate::mods::compare::ModDiff> {
     blocking(move || crate::mods::compare::compare(&instance_a, &instance_b)).await
 }

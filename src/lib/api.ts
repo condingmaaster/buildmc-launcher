@@ -9,6 +9,7 @@
 
 import { call, on } from "./bridge";
 import type {
+  ModProfile, ModProfileResult,
   ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry,
   Account, AiLogEvent, AiModel, AiStatus, AssistantSession, BedrockInstance, BedrockStatus,
   BedrockVersion, ConflictExplanation, Config,
@@ -79,6 +80,10 @@ export const modCheck = {
   run: (instanceId: string) => call<ModProblem[]>("check_mods", { instanceId }),
   exportList: (instanceId: string, includeDisabled: boolean) =>
                call<string>("export_mod_list", { instanceId, includeDisabled }),
+  profiles: (instanceId: string) => call<ModProfile[]>("list_mod_profiles", { instanceId }),
+  saveProfile: (instanceId: string, name: string) => call<void>("save_mod_profile", { instanceId, name }),
+  deleteProfile: (instanceId: string, name: string) => call<void>("delete_mod_profile", { instanceId, name }),
+  applyProfile: (instanceId: string, name: string) => call<ModProfileResult>("apply_mod_profile", { instanceId, name }),
   compare: (instanceA: string, instanceB: string) => call<ModDiff>("compare_mods", { instanceA, instanceB }),
   copy: (fromInstance: string, toInstance: string, filename: string) =>
           call<void>("copy_mod_between", { fromInstance, toInstance, filename }),
