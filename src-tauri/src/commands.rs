@@ -786,6 +786,12 @@ pub async fn duplicate_world(instance_id: String, folder: String) -> Result<Stri
 }
 
 #[tauri::command]
+pub async fn rename_world(instance_id: String, folder: String, new_name: String) -> Result<String> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::world::rename(&instance_id, &folder, &new_name)).await
+}
+
+#[tauri::command]
 pub async fn import_world(instance_id: String, source: String) -> Result<String> {
     ensure_not_running(&instance_id)?;
     blocking(move || crate::world::import_zip(&instance_id, &source)).await

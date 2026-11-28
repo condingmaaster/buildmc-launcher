@@ -377,6 +377,34 @@ pub fn duplicate(instance_id: &str, folder: &str) -> Result<String> {
     Ok(name)
 }
 
+/// Benennt den Weltordner um. Der Name darf nichts Pfadartiges enthalten und nie eine
+/// bestehende Welt ersetzen (auch nicht unter Gross-/Kleinschreibung).
+pub fn rename(instance_id: &str, folder: &str, new_name: &str) -> Result<String> {
+    let new_name = new_name.trim();
+    let bad = new_name.is_empty()
+        || new_name.chars().count() > 64
+        || new_name.chars().any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        || new_name.ends_with('.')
+        || new_name == "."
+        || new_name == "..";
+    if bad {
+        return Err(Error::other("Dieser Weltname ist nicht erlaubt"));
+    }
+    let src = world_path(instance_id, folder)?;
+    let saves = saves_dir(instance_id)?;
+    let lower = new_name.to_lowercase();
+    for e in std::fs::read_dir(&saves)?.flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if n != folder && n.to_lowercase() == lower {
+            return Err(Error::other("Eine Welt mit diesem Namen gibt es schon"));
+        }
+    }
+    if new_name != folder {
+        std::fs::rename(&src, saves.join(new_name))?;
+    }
+    Ok(new_name.to_string())
+}
+
 /// Loescht eine Welt -- nach einer automatischen Sicherung.
 pub fn delete(instance_id: &str, folder: &str) -> Result<WorldBackup> {
     let src = world_path(instance_id, folder)?;
@@ -497,6 +525,20 @@ mod tests {
     fn weg(id: &str) {
         let _ = std::fs::remove_dir_all(paths::instance_dir(id).unwrap());
         let _ = std::fs::remove_dir_all(paths::snapshots().unwrap().join(id));
+    }
+
+    #[test]
+    fn umbenennen_prueft_namen() {
+        let id = temp("ren");
+        paths::ensure_dir(&paths::instance_game_dir(&id).unwrap().join("saves").join("Zwei")).unwrap();
+        for bad in ["", "  ", "..", "a/b", "a\\b", "x.", "Zwei", "ZWEI"] {
+            assert!(rename(&id, "Welt", bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(rename(&id, "Welt", " Neu ").unwrap(), "Neu");
+        assert!(world_path(&id, "Neu").unwrap().join("level.dat").is_file());
+        assert!(world_path(&id, "Welt").is_err());
+        assert_eq!(rename(&id, "Neu", "Neu").unwrap(), "Neu");
+        weg(&id);
     }
 
     #[test]

@@ -131,6 +131,7 @@ pub fn run() {
             commands::restore_world_backup,
             commands::delete_world_backup,
             commands::duplicate_world,
+            commands::rename_world,
             commands::import_world,
             commands::delete_world,
             commands::check_mods,

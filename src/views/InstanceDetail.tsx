@@ -572,6 +572,7 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
   const [backups, setBackups] = useState<WorldBackup[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ folder: string; value: string } | null>(null);
   const [infos, setInfos] = useState<Record<string, WorldInfo | string>>({});
   const [icons, setIcons] = useState<Record<string, string>>({});
 
@@ -675,6 +676,25 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
                     onClick={() => void act(`d:${w.folder}`, () => api.worlds.duplicate(id, w.folder), "Welt dupliziert")}>
               Duplizieren
             </Button>
+            {renaming?.folder === w.folder ? (
+              <>
+                <input className="input" aria-label="Neuer Weltname" autoFocus maxLength={64} value={renaming.value}
+                       onChange={(e) => setRenaming({ folder: w.folder, value: e.target.value })}
+                       onKeyDown={(e) => { if (e.key === "Escape") setRenaming(null); }} />
+                <Button size="sm" icon="check" disabled={running} busy={busy === `n:${w.folder}`}
+                        onClick={() => void act(`n:${w.folder}`, async () => {
+                          await api.worlds.rename(id, w.folder, renaming.value);
+                          setRenaming(null);
+                        }, "Welt umbenannt")}>
+                  Speichern
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" icon="list" disabled={running}
+                      onClick={() => setRenaming({ folder: w.folder, value: w.folder })}>
+                Umbenennen
+              </Button>
+            )}
             {confirmDel === w.folder ? (
               <Button size="sm" tone="danger" icon="trash" disabled={running} busy={busy === `x:${w.folder}`}
                       onClick={() => void act(`x:${w.folder}`, () => api.worlds.remove(id, w.folder), "Welt gelöscht (Sicherung liegt bereit)")}>

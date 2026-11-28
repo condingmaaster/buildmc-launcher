@@ -792,6 +792,15 @@ const handlers: Record<string, (a: any) => unknown> = {
     WORLDS.push({ ...(src ?? { size_bytes: 0, valid: true }), folder: name, modified: Math.floor(Date.now() / 1000) });
     return name;
   },
+  rename_world: ({ folder, newName }: { folder: string; newName: string }): string => {
+    const n = newName.trim();
+    if (!n || /[<>:"/\\|?*]/.test(n) || n.endsWith(".")) throw new Error("Dieser Weltname ist nicht erlaubt");
+    if (WORLDS.some((w) => w.folder !== folder && w.folder.toLowerCase() === n.toLowerCase()))
+      throw new Error("Eine Welt mit diesem Namen gibt es schon");
+    const w = WORLDS.find((x) => x.folder === folder);
+    if (w) w.folder = n;
+    return n;
+  },
   delete_world: ({ folder }: { folder: string }): WorldBackup => {
     const i = WORLDS.findIndex((w) => w.folder === folder);
     const size = WORLDS[i]?.size_bytes ?? 0;
