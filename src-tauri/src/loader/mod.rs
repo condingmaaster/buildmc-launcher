@@ -182,9 +182,11 @@ pub async fn install(kind: LoaderKind, mc_version: &str, loader_version: &str) -
 /// Erst in eine Nebendatei schreiben, dann umbenennen -- ein Abbruch
 /// hinterlaesst so nie eine halbe Datei unter dem endgueltigen Namen.
 pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    let tmp = path.with_extension("part");
+    let tmp = crate::store::tmp_name(path);
     std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })?;
     Ok(())
 }
 

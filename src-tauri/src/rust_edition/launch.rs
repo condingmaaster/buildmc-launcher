@@ -130,7 +130,12 @@ pub async fn start(v: Variant, instance_id: &str, events: Arc<dyn RustEvents>) -
     let mut child = cmd.spawn().map_err(|e| Error::other(format!("horizon-client ließ sich nicht starten: {e}")))?;
     {
         let mut stdin = child.stdin.take().expect("stdin umgeleitet");
-        stdin.write_all(session.as_bytes())?;
+        if let Err(e) = stdin.write_all(session.as_bytes()) {
+            // Ohne Sitzung wartet der Client ewig; nicht als Waise zuruecklassen.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e.into());
+        }
         // stdin schliessen: Horizon liest bis zum Ende.
     }
     drop(session);
@@ -140,10 +145,23 @@ pub async fn start(v: Variant, instance_id: &str, events: Arc<dyn RustEvents>) -
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let child = Arc::new(Mutex::new(child));
-    registry().lock().map_err(|_| Error::other("Prozessliste beschädigt"))?.insert(
-        instance_id.to_string(),
-        Entry { child: child.clone(), pid, started_at: started_at.clone() },
-    );
+    {
+        // Zwischen der Pruefung oben und hier liegen mehrere await-Punkte;
+        // ein zweiter Klick koennte inzwischen dieselbe Instanz gestartet haben.
+        let mut reg = registry().lock().map_err(|_| Error::other("Prozessliste beschädigt"))?;
+        if reg.contains_key(instance_id) {
+            drop(reg);
+            if let Ok(mut c) = child.lock() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            return Err(Error::other("Die Instanz läuft schon"));
+        }
+        reg.insert(
+            instance_id.to_string(),
+            Entry { child: child.clone(), pid, started_at: started_at.clone() },
+        );
+    }
 
     instance.last_played = started_at.clone();
     instance.launch_count += 1;

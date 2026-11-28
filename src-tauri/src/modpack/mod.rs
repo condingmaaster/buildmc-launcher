@@ -423,6 +423,10 @@ fn add_override(
             continue;
         }
 
+        // Verknuepfte Ordner auslassen: Schleifengefahr und fremde Daten im Paket.
+        if entry.file_type()?.is_symlink() && path.is_dir() {
+            continue;
+        }
         if path.is_dir() {
             add_override(zip, game_dir, &path, opts)?;
         } else {

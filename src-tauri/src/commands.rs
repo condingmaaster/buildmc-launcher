@@ -109,7 +109,7 @@ pub async fn download_version(app: AppHandle, mc_version: String) -> Result<()> 
 }
 
 #[tauri::command]
-pub fn detect_java(mc_version: Option<String>) -> Vec<JavaInfo> {
+pub async fn detect_java(mc_version: Option<String>) -> Vec<JavaInfo> {
     // Die Mindestanforderung steht in der Versions-JSON; liegt sie noch
     // nicht vor, werden alle gefundenen Installationen gemeldet.
     let required = mc_version
@@ -117,15 +117,21 @@ pub fn detect_java(mc_version: Option<String>) -> Vec<JavaInfo> {
         .map(|i| i.required_java())
         .unwrap_or(0);
 
-    crate::java::discover()
+    // discover startet jede gefundene java-Datei; das darf nicht im
+    // Hauptfaden laufen, sonst friert die Oberflaeche ein.
+    tokio::task::spawn_blocking(crate::java::discover)
+        .await
+        .unwrap_or_default()
         .into_iter()
         .filter(|j| j.major >= required)
         .collect()
 }
 
 #[tauri::command]
-pub fn check_java_path(java_path: String) -> Result<JavaInfo> {
-    crate::java::probe(std::path::Path::new(&java_path))
+pub async fn check_java_path(java_path: String) -> Result<JavaInfo> {
+    tokio::task::spawn_blocking(move || crate::java::probe(std::path::Path::new(&java_path)))
+        .await
+        .map_err(|e| crate::Error::other(e.to_string()))?
 }
 
 /* ---- Starten ---------------------------------------------------------- */
@@ -663,8 +669,11 @@ pub fn permanently_delete_instance(id: String) -> Result<()> { crate::instance::
 pub fn list_trashed_instances() -> Result<Vec<InstanceConfig>> { crate::instance::list_trashed() }
 
 #[tauri::command]
-pub fn duplicate_instance(id: String, name: Option<String>) -> Result<InstanceConfig> {
-    crate::instance::duplicate(&id, name.as_deref().unwrap_or(""))
+pub async fn duplicate_instance(id: String, name: Option<String>) -> Result<InstanceConfig> {
+    // Kopiert ganze Spielordner; im eigenen Faden, damit die Oberflaeche bleibt.
+    tokio::task::spawn_blocking(move || crate::instance::duplicate(&id, name.as_deref().unwrap_or("")))
+        .await
+        .map_err(|e| crate::Error::other(e.to_string()))?
 }
 
 #[tauri::command]
@@ -749,7 +758,9 @@ pub fn list_crash_reports(instance_id: String) -> Result<Vec<serde_json::Value>>
 /* ---- Java ---------------------------------------------------------------- */
 
 #[tauri::command]
-pub fn list_installed_java() -> Vec<JavaInfo> { crate::java::discover() }
+pub async fn list_installed_java() -> Vec<JavaInfo> {
+    tokio::task::spawn_blocking(crate::java::discover).await.unwrap_or_default()
+}
 
 /* ---- Modrinth ------------------------------------------------------------ */
 
@@ -1073,8 +1084,10 @@ pub fn detect_foreign_launchers() -> Vec<crate::modpack::foreign::ForeignLaunche
 }
 
 #[tauri::command]
-pub fn import_foreign_instance(path: String) -> Result<InstanceConfig> {
-    crate::modpack::foreign::import(std::path::Path::new(&path))
+pub async fn import_foreign_instance(path: String) -> Result<InstanceConfig> {
+    tokio::task::spawn_blocking(move || crate::modpack::foreign::import(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| crate::Error::other(e.to_string()))?
 }
 
 /* ---- Selbstaktualisierung ------------------------------------------------ */

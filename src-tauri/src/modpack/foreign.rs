@@ -216,6 +216,11 @@ fn copy_selected(from: &Path, to: &Path) -> Result<()> {
             continue;
         }
         let target = to.join(&name);
+        // Verknuepfte Ordner nicht betreten: ein Link auf einen Elternordner
+        // wuerde sonst endlos kopieren, einer nach aussen fremde Daten holen.
+        if entry.file_type()?.is_symlink() && entry.path().is_dir() {
+            continue;
+        }
         if entry.path().is_dir() {
             copy_selected(&entry.path(), &target)?;
         } else {
@@ -228,6 +233,21 @@ fn copy_selected(from: &Path, to: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn verknuepfter_ordner_fuehrt_nicht_in_eine_schleife() {
+        let base = std::env::temp_dir().join(format!("buildmc-fremd-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let von = base.join("von");
+        std::fs::create_dir_all(von.join("config")).unwrap();
+        std::fs::write(von.join("config/a.txt"), "a").unwrap();
+        std::os::unix::fs::symlink(&von, von.join("config/zurueck")).unwrap();
+        copy_selected(&von, &base.join("nach")).unwrap();
+        assert!(base.join("nach/config/a.txt").is_file());
+        assert!(!base.join("nach/config/zurueck").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn cfg_wird_gelesen() {

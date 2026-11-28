@@ -45,10 +45,24 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
 /// und Konten waere das der Verlust von Spielstaenden bzw. Anmeldungen.
 pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     paths::ensure_parent(path)?;
-    let tmp = path.with_extension("tmp");
+    let tmp = tmp_name(path);
     std::fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
-    std::fs::rename(&tmp, path)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })?;
     Ok(())
+}
+
+/// Eindeutiger Name fuer die Nebendatei. Ein fester Name wie `x.tmp`
+/// liesse zwei gleichzeitige Schreiber dieselbe Nebendatei kuerzen, und
+/// der erste wuerde dann den halben Stand des zweiten umbenennen.
+pub fn tmp_name(path: &Path) -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static ZAEHLER: AtomicU64 = AtomicU64::new(0);
+    let n = ZAEHLER.fetch_add(1, Ordering::Relaxed);
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}-{n}.tmp", std::process::id()));
+    path.with_file_name(name)
 }
 
 /* ---- Konten und Server ------------------------------------------------ */
