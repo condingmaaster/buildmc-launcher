@@ -155,6 +155,34 @@ fn stamp() -> u64 {
         .unwrap_or(0)
 }
 
+/// Setzt `part` unter dem Namen `target` in Kraft, ohne eine bestehende Datei zu ersetzen
+/// (Hardlink schlaegt bei vorhandenem Ziel fehl); wo Hardlinks fehlen, bleibt es beim Umbenennen.
+fn publish_new(part: &Path, target: &Path) -> Result<()> {
+    match std::fs::hard_link(part, target) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(part);
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let _ = std::fs::remove_file(part);
+            Err(Error::other("Eine Datei mit diesem Namen entstand gerade eben – bitte nochmal versuchen"))
+        }
+        Err(_) => {
+            std::fs::rename(part, target)?;
+            Ok(())
+        }
+    }
+}
+
+fn has_symlink(dir: &Path) -> bool {
+    let Ok(rd) = std::fs::read_dir(dir) else { return false };
+    rd.flatten().any(|e| match e.file_type() {
+        Ok(t) if t.is_symlink() => true,
+        Ok(t) if t.is_dir() => has_symlink(&e.path()),
+        _ => false,
+    })
+}
+
 /// Sichert eine Welt als Zip (Ordner in `saves/<welt>/` bleibt als Wurzel erhalten,
 /// so laesst sich das Archiv direkt nach `saves/` entpacken). Atomar: erst `.part`.
 pub fn backup(instance_id: &str, folder: &str) -> Result<WorldBackup> {
@@ -185,7 +213,7 @@ pub fn backup(instance_id: &str, folder: &str) -> Result<WorldBackup> {
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
-    std::fs::rename(&part, &target)?;
+    publish_new(&part, &target)?;
     Ok(WorldBackup {
         size_bytes: std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0),
         file,
@@ -390,9 +418,9 @@ pub fn export_backup(instance_id: &str, file: &str, dest_dir: &str) -> Result<St
         let _ = std::fs::remove_file(&part);
         return Err(e.into());
     }
-    if let Err(e) = std::fs::rename(&part, &target) {
+    if let Err(e) = publish_new(&part, &target) {
         let _ = std::fs::remove_file(&part);
-        return Err(e.into());
+        return Err(e);
     }
     Ok(target.to_string_lossy().into_owned())
 }
@@ -504,6 +532,11 @@ pub fn rename(instance_id: &str, folder: &str, new_name: &str) -> Result<String>
 /// Loescht eine Welt -- nach einer automatischen Sicherung.
 pub fn delete(instance_id: &str, folder: &str) -> Result<WorldBackup> {
     let src = world_path(instance_id, folder)?;
+    if has_symlink(&src) {
+        return Err(Error::other(
+            "Die Welt enthält Verknüpfungen (Symlinks), die eine Sicherung nicht mitnimmt – zum Schutz wird nicht gelöscht",
+        ));
+    }
     let b = backup(instance_id, folder)?;
     std::fs::remove_dir_all(src)?;
     Ok(b)
@@ -635,6 +668,31 @@ mod tests {
         assert!(r.failed.is_empty());
         assert_eq!(list_backups(&id).unwrap().len(), 2);
         weg(&id);
+    }
+
+    #[test]
+    fn loeschen_verweigert_welt_mit_symlink_und_publish_ersetzt_nie() {
+        let id = temp("sym");
+        let d = tempdir_fuer(&id);
+        let (a, b) = (d.join("a.part"), d.join("b.zip"));
+        std::fs::write(&a, b"neu").unwrap();
+        std::fs::write(&b, b"alt").unwrap();
+        assert!(publish_new(&a, &b).is_err());
+        assert_eq!(std::fs::read(&b).unwrap(), b"alt");
+        #[cfg(unix)]
+        {
+            let w = world_path(&id, "Welt").unwrap();
+            std::os::unix::fs::symlink(&d, w.join("link")).unwrap();
+            assert!(delete(&id, "Welt").is_err());
+            assert!(w.is_dir());
+        }
+        weg(&id);
+    }
+
+    fn tempdir_fuer(id: &str) -> PathBuf {
+        let d = paths::instance_dir(id).unwrap().join("tmp-pub");
+        paths::ensure_dir(&d).unwrap();
+        d
     }
 
     #[test]
