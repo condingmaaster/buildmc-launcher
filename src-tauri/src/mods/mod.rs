@@ -1,6 +1,7 @@
 //! Modverwaltung: auflisten, installieren, entfernen, umschalten.
 
 pub mod check;
+pub mod compare;
 pub mod jar;
 pub mod meta;
 pub mod plan;

@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModProblem, InstServer, ConfigFile, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
 type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "konfig" | "server" | "speicher" | "screenshots" | "sicherungen" | "einstellungen";
@@ -107,11 +107,97 @@ export function InstanceDetail({ id }: { id: string }) {
 
 /* ---- Mods ------------------------------------------------------------ */
 
+/* Vergleich dieser Instanz (links) mit einer anderen (rechts); Mods lassen sich in diese Instanz übernehmen. */
+function ModCompare({ id, notify, onChanged }: { id: string; notify: (t: any) => void; onChanged: () => void }) {
+  const instances = useApp((s) => s.instances);
+  const running = useApp((s) => s.running.some((r) => r.instance_id === id));
+  const others = instances.filter((i) => i.id !== id);
+  const [other, setOther] = useState(others[0]?.id ?? "");
+  const [diff, setDiff] = useState<ModDiff | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(target = other) {
+    if (!target) return;
+    setBusy(true);
+    try {
+      setDiff(await api.modCheck.compare(id, target));
+    } catch (e) {
+      setDiff(null);
+      notify({ kind: "risk", title: "Vergleich fehlgeschlagen", detail: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function take(e: ModDiffEntry) {
+    if (!e.filename_b) return;
+    try {
+      await api.modCheck.copy(other, id, e.filename_b);
+      notify({ kind: "ok", title: `${e.name} übernommen` });
+      onChanged();
+      await run();
+    } catch (err) {
+      notify({ kind: "risk", title: "Übernehmen fehlgeschlagen", detail: String(err) });
+    }
+  }
+
+  if (!others.length) return <div className="modcmp"><p className="mod__file">Es gibt keine weitere Instanz zum Vergleichen.</p></div>;
+
+  const group = (title: string, list: ModDiffEntry[], canTake: boolean) => list.length > 0 && (
+    <div>
+      <p className="pane__lead">{title} ({list.length})</p>
+      <ul className="modcmp__group">
+        {list.map((e) => (
+          <li key={`${e.filename_a}|${e.filename_b}`}>
+            <span className="u-truncate">
+              <strong>{e.name}</strong>{" "}
+              <span className="mod__file">
+                {e.version_a && e.version_b ? `${e.version_a}${e.enabled_a ? "" : " (aus)"} ↔ ${e.version_b}${e.enabled_b ? "" : " (aus)"}` : e.version_a ?? e.version_b}
+              </span>
+            </span>
+            {canTake && e.filename_b && (
+              <Button size="sm" disabled={running} onClick={() => void take(e)}>Übernehmen</Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  return (
+    <div className="modcmp" role="region" aria-label="Mod-Vergleich">
+      <div className="modcmp__bar">
+        <span>Vergleichen mit</span>
+        <select className="input" value={other} aria-label="Andere Instanz"
+                onChange={(e) => { setOther(e.target.value); setDiff(null); }}>
+          {others.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+        </select>
+        <Button size="sm" tone="primary" busy={busy} onClick={() => void run()}>Vergleichen</Button>
+      </div>
+      {diff && (
+        <>
+          <p className="mod__file">
+            {diff.same} gleich · {diff.only_a.length} nur hier · {diff.only_b.length} nur dort · {diff.different.length} abweichend
+          </p>
+          {group("Nur in dieser Instanz", diff.only_a, false)}
+          {group("Nur in der anderen Instanz", diff.only_b, true)}
+          {group("Unterschiedliche Fassung oder Zustand (hier ↔ dort)", diff.different, false)}
+          {diff.only_a.length + diff.only_b.length + diff.different.length === 0 && (
+            <p className="mod__file">Beide Instanzen haben dieselben Mods.</p>
+          )}
+          <p className="mod__file">„Übernehmen“ kopiert eine Mod, die hier fehlt, aus der anderen Instanz. Abweichende Fassungen werden nur angezeigt. Der Loader und die Minecraft-Fassung werden nicht geprüft.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
   const [mods, setMods] = useState<InstalledMod[] | null>(null);
   const [filter, setFilter] = useState("");
   const [problems, setProblems] = useState<ModProblem[] | null>(null);
   const [checking, setChecking] = useState(false);
+  const [cmpOpen, setCmpOpen] = useState(false);
 
   async function runCheck() {
     setChecking(true);
@@ -154,6 +240,7 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
                aria-label="Mods filtern" />
         <Button size="sm" icon="plus" onClick={add}>Hinzufügen</Button>
         <Button size="sm" icon="check" busy={checking} onClick={() => void runCheck()}>Prüfen</Button>
+        <Button size="sm" icon="puzzle" onClick={() => setCmpOpen((v) => !v)}>Vergleichen</Button>
         {outdated.length > 0 && (
           <Button tone="primary" size="sm" icon="refresh"
                   onClick={() => void api.mods.updateAll(id).then(() => {
@@ -164,6 +251,8 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
           </Button>
         )}
       </div>
+
+      {cmpOpen && <ModCompare id={id} notify={notify} onChanged={load} />}
 
       {problems && (
         <div className="modcheck" role="status">

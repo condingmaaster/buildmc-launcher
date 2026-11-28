@@ -9,7 +9,7 @@
 
 import { call, on } from "./bridge";
 import type {
-  ModProblem, InstServer, ConfigFile, PackFile, Screenshot, StorageEntry,
+  ModProblem, ModDiff, InstServer, ConfigFile, PackFile, Screenshot, StorageEntry,
   Account, AiLogEvent, AiModel, AiStatus, AssistantSession, BedrockInstance, BedrockStatus,
   BedrockVersion, ConflictExplanation, Config,
   CrashDiagnosis, DeviceLoginPoll,
@@ -77,6 +77,9 @@ export const snapshots = {
 /* ---- Welten ---------------------------------------------------------- */
 export const modCheck = {
   run: (instanceId: string) => call<ModProblem[]>("check_mods", { instanceId }),
+  compare: (instanceA: string, instanceB: string) => call<ModDiff>("compare_mods", { instanceA, instanceB }),
+  copy: (fromInstance: string, toInstance: string, filename: string) =>
+          call<void>("copy_mod_between", { fromInstance, toInstance, filename }),
 };
 
 export const packFiles = {

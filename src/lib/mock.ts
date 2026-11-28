@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, InstServer, ConfigFile, PackFile, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, InstServer, ConfigFile, PackFile, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -783,6 +783,28 @@ const handlers: Record<string, (a: any) => unknown> = {
     WORLD_BACKUPS.unshift(b);
     return b;
   },
+  compare_mods: ({ instanceA, instanceB }: { instanceA: string; instanceB: string }): ModDiff => {
+    if (instanceA === instanceB) throw new Error("Wähle zwei verschiedene Instanzen");
+    const a = installed(INSTANCES.find((i) => i.id === instanceA)?.mods.length ?? 0);
+    const b = installed(INSTANCES.find((i) => i.id === instanceB)?.mods.length ?? 0);
+    const bm = new Map(b.map((m) => [m.name, m]));
+    const out: ModDiff = { only_a: [], only_b: [], different: [], same: 0 };
+    const e = (x?: InstalledMod, y?: InstalledMod) => ({
+      name: (x ?? y)!.name, filename_a: x?.filename ?? null, filename_b: y?.filename ?? null,
+      version_a: x?.version ?? null, version_b: y?.version ?? null,
+      enabled_a: x?.enabled ?? false, enabled_b: y?.enabled ?? false,
+    });
+    for (const m of a) {
+      const o = bm.get(m.name);
+      if (!o) out.only_a.push(e(m));
+      else if (o.version === m.version && o.enabled === m.enabled) out.same++;
+      else out.different.push(e(m, o));
+    }
+    const an = new Set(a.map((m) => m.name));
+    for (const m of b) if (!an.has(m.name)) out.only_b.push(e(undefined, m));
+    return out;
+  },
+  copy_mod_between: () => undefined,
   check_mods: (): ModProblem[] => [
     { kind: "missing_dependency", filename: "sodium-extra-0.6.0.jar", name: "Sodium Extra",
       message: "Braucht „sodium“, das nicht installiert ist" },

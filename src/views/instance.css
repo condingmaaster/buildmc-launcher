@@ -274,3 +274,8 @@
 /* Mod-Pruefung */
 .modcheck { padding: 10px 12px; border-radius: 8px; background: rgba(127, 127, 127, .12); margin-bottom: 10px; }
 .modcheck__list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+
+.modcmp { padding: 10px 12px; border-radius: 8px; background: rgba(127, 127, 127, .12); margin-bottom: 10px; display: grid; gap: 8px; }
+.modcmp__bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.modcmp__group { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.modcmp__group li { display: flex; gap: 8px; align-items: center; justify-content: space-between; }

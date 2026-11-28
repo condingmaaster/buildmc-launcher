@@ -285,6 +285,23 @@ export interface ModProblem {
   message: string;
 }
 
+export interface ModDiffEntry {
+  name: string;
+  filename_a: string | null;
+  filename_b: string | null;
+  version_a: string | null;
+  version_b: string | null;
+  enabled_a: boolean;
+  enabled_b: boolean;
+}
+
+export interface ModDiff {
+  only_a: ModDiffEntry[];
+  only_b: ModDiffEntry[];
+  different: ModDiffEntry[];
+  same: number;
+}
+
 export interface ConfigFile {
   /** Relativ zum Spielverzeichnis, mit / getrennt. */
   path: string;

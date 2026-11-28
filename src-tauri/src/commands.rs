@@ -787,6 +787,17 @@ pub async fn check_mods(instance_id: String) -> Result<Vec<crate::mods::check::M
 }
 
 #[tauri::command]
+pub async fn compare_mods(instance_a: String, instance_b: String) -> Result<crate::mods::compare::ModDiff> {
+    blocking(move || crate::mods::compare::compare(&instance_a, &instance_b)).await
+}
+
+#[tauri::command]
+pub async fn copy_mod_between(from_instance: String, to_instance: String, filename: String) -> Result<()> {
+    ensure_not_running(&to_instance)?;
+    blocking(move || crate::mods::compare::copy_mod(&from_instance, &to_instance, &filename)).await
+}
+
+#[tauri::command]
 pub async fn list_pack_files(instance_id: String, kind: String) -> Result<Vec<crate::packfiles::PackFile>> {
     blocking(move || crate::packfiles::list(&instance_id, &kind)).await
 }
