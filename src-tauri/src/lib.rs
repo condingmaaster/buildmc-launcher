@@ -34,6 +34,7 @@ pub mod packfiles;
 pub mod serverlist;
 pub mod storage;
 pub mod notes;
+pub mod datapacks;
 pub mod screenshot;
 pub mod world;
 
@@ -131,6 +132,8 @@ pub fn run() {
             commands::copy_mod_between,
             commands::list_pack_files,
             commands::delete_pack_file,
+            commands::list_data_packs,
+            commands::delete_data_pack,
             commands::list_config_files,
             commands::read_config_file,
             commands::write_config_file,

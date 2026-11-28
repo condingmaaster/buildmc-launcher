@@ -803,6 +803,17 @@ pub async fn copy_mod_between(from_instance: String, to_instance: String, filena
 }
 
 #[tauri::command]
+pub async fn list_data_packs(instance_id: String) -> Result<Vec<crate::datapacks::DataPack>> {
+    blocking(move || crate::datapacks::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn delete_data_pack(instance_id: String, world: String, file: String) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::datapacks::delete(&instance_id, &world, &file)).await
+}
+
+#[tauri::command]
 pub async fn list_pack_files(instance_id: String, kind: String) -> Result<Vec<crate::packfiles::PackFile>> {
     blocking(move || crate::packfiles::list(&instance_id, &kind)).await
 }

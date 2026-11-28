@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, InstServer, ConfigFile, PackFile, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -820,6 +820,11 @@ const handlers: Record<string, (a: any) => unknown> = {
     const i = PACKS.findIndex((p) => p.kind === kind && p.file === file);
     if (i >= 0) PACKS.splice(i, 1);
   },
+  list_data_packs: (): DataPack[] => DATAPACKS.map((d) => ({ ...d })),
+  delete_data_pack: ({ world, file }: { world: string; file: string }) => {
+    const i = DATAPACKS.findIndex((d) => d.world === world && d.file === file);
+    if (i >= 0) DATAPACKS.splice(i, 1);
+  },
   list_config_files: (): ConfigFile[] =>
     Object.keys(CONFIGS).sort().map((path) => ({
       path, size_bytes: (CONFIGS[path] ?? "").length, modified: 1_795_900_000, has_backup: path in CONFIG_BAK,
@@ -906,6 +911,11 @@ const PACKS: PackFile[] = [
   { file: "Faithful 64x.zip", kind: "resource", size_bytes: 48_000_000, modified: 1_795_000_000, active: true },
   { file: "Fresh Animations.zip", kind: "resource", size_bytes: 9_000_000, modified: 1_794_000_000, active: false },
   { file: "BSL Shaders.zip", kind: "shader", size_bytes: 1_200_000, modified: 1_795_500_000, active: true },
+];
+const DATAPACKS: DataPack[] = [
+  { world: "Neue_Welt", file: "vanilla_tweaks.zip", size_bytes: 210_000, modified: 1_795_000_000 },
+  { world: "Neue_Welt", file: "Mein_Paket", size_bytes: 4_200, modified: 1_794_000_000 },
+  { world: "Hardcore_3", file: "coordinates.zip", size_bytes: 18_000, modified: 1_793_000_000 },
 ];
 const CONFIGS: Record<string, string> = {
   "options.txt": "version:3955\nfov:0.0\nrenderDistance:12\nmaxFps:120\n",

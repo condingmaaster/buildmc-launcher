@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
 type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
@@ -583,13 +583,27 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
 function Packs({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
   const reloadInstances = useApp((s) => s.reloadInstances);
   const [lists, setLists] = useState<{ resource: PackFile[]; shader: PackFile[] } | null>(null);
+  const [datapacks, setDatapacks] = useState<DataPack[]>([]);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
   const load = () => {
     void Promise.all([api.packFiles.list(id, "resource"), api.packFiles.list(id, "shader")])
       .then(([resource, shader]) => setLists({ resource, shader }))
       .catch(() => setLists({ resource: [], shader: [] }));
+    void api.dataPacks.list(id).then(setDatapacks).catch(() => setDatapacks([]));
   };
+
+  async function removeData(d: DataPack) {
+    try {
+      await api.dataPacks.remove(id, d.world, d.file);
+      notify({ kind: "ok", title: "Datenpaket gelöscht" });
+    } catch (e) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
+    } finally {
+      setConfirmDel(null);
+      load();
+    }
+  }
   useEffect(load, [id]);
 
   async function remove(p: PackFile) {
@@ -640,13 +654,43 @@ function Packs({ id, running, notify }: { id: string; running: boolean; notify: 
     <section className="pane">
       <div className="pane__bar">
         <p className="pane__lead">
-          Ressourcenpakete und Shader dieser Instanz. Neue findest du unter „Entdecken“; aktiviert werden sie im Spiel.
+          Ressourcenpakete, Shader und Datenpakete dieser Instanz. Neue findest du unter „Entdecken“; aktiviert werden sie im Spiel.
         </p>
         <Button size="sm" icon="folder" onClick={() => void api.instances.openFolder(id)}>Ordner öffnen</Button>
       </div>
       {running && <p className="pane__lead">Die Instanz läuft – Löschen ist gesperrt.</p>}
       {lists && section("Ressourcenpakete", lists.resource, "Keine Ressourcenpakete installiert.")}
       {lists && section("Shader", lists.shader, "Keine Shaderpakete installiert.")}
+      {lists && (
+        <>
+          <p className="pane__lead">Datenpakete (je Welt)</p>
+          {!datapacks.length && <p className="mod__file">Keine Datenpakete in den Welten.</p>}
+          <ul className="snaps">
+            {datapacks.map((d) => {
+              const key = `data:${d.world}/${d.file}`;
+              return (
+                <li className="snap" key={key}>
+                  <Icon name="grid" size={16} />
+                  <div className="mod__id">
+                    <span className="mod__name u-truncate">{d.file}</span>
+                    <span className="mod__file">Welt „{d.world}“ · {bytes(d.size_bytes)}</span>
+                  </div>
+                  {confirmDel === key ? (
+                    <Button size="sm" tone="danger" icon="trash" disabled={running} onClick={() => void removeData(d)}>
+                      Wirklich löschen
+                    </Button>
+                  ) : (
+                    <button className="mod__x" aria-label={`${d.file} löschen`} disabled={running}
+                            onClick={() => setConfirmDel(key)}>
+                      <Icon name="trash" size={15} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

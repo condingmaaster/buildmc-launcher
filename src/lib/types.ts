@@ -319,6 +319,13 @@ export interface PackFile {
   active: boolean;
 }
 
+export interface DataPack {
+  world: string;
+  file: string;
+  size_bytes: number;
+  modified: number;
+}
+
 export interface InstServer {
   name: string;
   ip: string;
