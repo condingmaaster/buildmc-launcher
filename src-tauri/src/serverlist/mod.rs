@@ -78,6 +78,8 @@ impl<'a> Reader<'a> {
                 let t = self.u8()?;
                 let n = self.len()?;
                 if t == 0 && n > 0 { return Err(bad()); }
+                // Jedes Element braucht mindestens ein Byte: schuetzt vor riesigen Listen aus winzigen Dateien.
+                if n > self.b.len().saturating_sub(self.p) { return Err(bad()); }
                 self.depth += 1;
                 if self.depth > 64 { return Err(bad()); }
                 let mut v = Vec::new();

@@ -37,7 +37,7 @@ pub fn save(instance_id: &str, text: &str) -> Result<()> {
     }
     let dir = paths::instance_dir(instance_id)?;
     paths::ensure_dir(&dir)?;
-    let tmp = dir.join(format!("{FILE}.{}.part", std::process::id()));
+    let tmp = crate::store::tmp_name(&dir.join(FILE));
     std::fs::write(&tmp, text)?;
     if let Err(e) = std::fs::rename(&tmp, &p) {
         let _ = std::fs::remove_file(&tmp);

@@ -48,7 +48,14 @@ fn load(instance_id: &str) -> Result<Store> {
             return Err(Error::other("Die Profildatei ist eine Verknuepfung"));
         }
     }
-    Ok(crate::store::read_or_default::<Store>(&p))
+    // Eine vorhandene, aber unlesbare Datei darf nicht als leer gelten: das naechste
+    // Speichern wuerde sonst alle Profile still ueberschreiben.
+    match std::fs::read(&p) {
+        Ok(raw) => serde_json::from_slice(&raw)
+            .map_err(|_| Error::other("Die Profildatei ist beschaedigt (buildmc-modprofile.json)")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Store::default()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 fn base(filename: &str) -> &str {
