@@ -216,11 +216,21 @@ pub fn culprit(lines: &[Line]) -> Option<String> {
         }
     }
 
-    // Stapelrahmen
-    for line in lines.iter() {
+    // Stapelrahmen -- zuerst die der tiefsten Ursache. Ein frueherer,
+    // harmloser Fehler einer anderen Mod (Essentials Discord-Anbindung)
+    // wurde sonst als Verursacher eines ganz anderen Fehlers genannt.
+    let root_at = lines
+        .iter()
+        .rposition(|l| l.level == Level::Error && as_exception(&l.message).is_some());
+    let ordered = root_at
+        .map(|i| lines[i..].iter().chain(lines[..i].iter()).collect::<Vec<_>>())
+        .unwrap_or_else(|| lines.iter().collect());
+    for line in ordered {
         let t = line.message.trim();
         let Some(frame) = t.strip_prefix("at ") else { continue };
         let Some(path) = frame.split('(').next() else { continue };
+        // Fabric stellt den Klassenlader voran: "knot//net.minecraft...".
+        let path = path.rsplit("//").next().unwrap_or(path);
         if NEUTRAL.iter().any(|p| path.starts_with(p)) {
             continue;
         }
@@ -644,12 +654,17 @@ const RULES: &[Rule] = &[
         confidence: 35,
         test: |e| e.root.is_some(),
         build: |e| (
-            format!(
-                "Unbehandelter Fehler in {}",
-                e.root
+            {
+                let kind = e.root
                     .and_then(|c| c.class.rsplit('.').next())
-                    .unwrap_or("unbekannter Komponente")
-            ),
+                    .unwrap_or("Ausnahme");
+                // Der Klassenname ist die Fehlerart, nicht das Bauteil --
+                // "Fehler in IllegalStateException" las sich wie Unsinn.
+                match &e.culprit {
+                    Some(m) => format!("Unbehandelter Fehler ({kind}), vermutlich durch {m}"),
+                    None => format!("Unbehandelter Fehler ({kind})"),
+                }
+            },
             format!(
                 "Die Ursache ließ sich keinem bekannten Fehlerbild zuordnen. \
                  Die auslösende Zeile lautet:\n\n{}",
@@ -664,6 +679,15 @@ const RULES: &[Rule] = &[
     },
 ];
 
+/// Das Spiel wurde geschlossen, waehrend es noch Ressourcen lud.
+///
+/// Dann melden die Ladefaeden reihenweise "zip file closed" -- das ist
+/// kein Absturz, sondern das Beenden selbst.
+fn closed_while_loading(root: Option<&Cause>, text: &str) -> bool {
+    root.is_some_and(|c| c.detail.eq_ignore_ascii_case("zip file closed"))
+        && (text.contains("Stopping worker threads") || text.contains("Stopping!"))
+}
+
 /// Wertet ein Protokoll aus und benennt die wahrscheinlichste Ursache.
 ///
 /// Gibt `None` zurueck, wenn nichts auf einen Fehlschlag hindeutet -- ein
@@ -675,6 +699,9 @@ pub fn analyze(text: &str) -> Option<Diagnosis> {
     }
 
     let root = root_cause(&lines);
+    if closed_while_loading(root.as_ref(), text) {
+        return None;
+    }
     let evidence = Evidence {
         root: root.as_ref(),
         text,
@@ -712,6 +739,35 @@ mod tests {
 
     fn log(body: &str) -> String {
         body.trim().to_string()
+    }
+
+    #[test]
+    fn beenden_waehrend_des_ladens_ist_kein_absturz() {
+        let t = log("
+[18:12:23] [Render thread/INFO]: Stopping worker threads
+[18:12:23] [Worker-Main-27/ERROR]: Unable to parse metadata from minecraft:block/soul_fire_floor
+java.lang.IllegalStateException: zip file closed
+\tat java.base/java.util.zip.ZipFile.ensureOpen(ZipFile.java:826)
+\tat knot//net.minecraft.server.packs.resources.IoSupplier.lambda$create$1(IoSupplier.java:17)
+");
+        assert!(analyze(&t).is_none());
+    }
+
+    #[test]
+    fn verursacher_kommt_aus_der_tiefsten_ursache() {
+        let t = log("
+[18:03:06] [Discord/ERROR]: socket closed
+java.io.IOException: Broken pipe
+\tat knot//gg.essential.lib.kdiscordipc.core.Socket.read(Socket.kt:16)
+[18:10:00] [Render thread/ERROR]: Kaputt
+java.lang.IllegalStateException: Etwas anderes
+\tat knot//net.minecraft.client.Main.run(Main.java:1)
+\tat knot//me.jellysquid.mods.sodium.client.Render.draw(Render.java:5)
+");
+        let d = analyze(&t).expect("Diagnose");
+        // Nicht die Essential-Zeile von vorher.
+        assert_eq!(d.culprit_mod.as_deref(), Some("jellysquid"));
+        assert_eq!(d.cause, "Unbehandelter Fehler (IllegalStateException), vermutlich durch jellysquid");
     }
 
     #[test]

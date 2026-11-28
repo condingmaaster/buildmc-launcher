@@ -22,6 +22,8 @@ serde      = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 tokio   = { version = "1", features = ["full"] }
+# SRV-Eintraege (_minecraft._tcp) aufloesen, wie es das Spiel selbst tut.
+hickory-resolver = "0.24"
 futures = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "multipart", "rustls-tls"] }
 

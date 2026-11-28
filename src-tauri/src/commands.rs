@@ -685,6 +685,7 @@ pub fn set_instance_group(id: String, group: Option<String>) -> Result<()> {
 
 #[tauri::command]
 pub async fn ping_server(address: String) -> crate::server::ServerStatus {
+    let address = crate::server::resolve_srv(&address).await;
     // Die Abfrage blockiert; in einen eigenen Faden, damit die Oberflaeche
     // waehrenddessen ansprechbar bleibt.
     tokio::task::spawn_blocking(move || crate::server::ping(&address))
