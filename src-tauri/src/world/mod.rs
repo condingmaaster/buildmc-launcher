@@ -220,14 +220,19 @@ pub fn auto_backup(instance_id: &str, keep: u8) -> Result<Option<WorldBackup>> {
     let dir = backups_dir(instance_id)?;
     let mut names = auto_list(&dir);
     names.push(b.file.clone());
+    let mut blieben = Vec::new();
     while names.len() > keep {
         let old = names.remove(0);
         // Nur Namen aus unserer Liste und nur einfache Dateinamen loeschen.
         if !old.contains(['/', '\\']) && old.ends_with(".zip") {
-            let _ = std::fs::remove_file(dir.join(&old));
+            match std::fs::remove_file(dir.join(&old)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => blieben.push(old), // spaeter erneut
+                _ => {}
+            }
         }
     }
-    crate::store::write(&dir.join(AUTO_FILE), &names)?;
+    blieben.append(&mut names);
+    crate::store::write(&dir.join(AUTO_FILE), &blieben)?;
     Ok(Some(b))
 }
 

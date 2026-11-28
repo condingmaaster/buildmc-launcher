@@ -145,8 +145,9 @@ pub fn restore(instance_id: &str, rel: &str) -> Result<()> {
     let bak = backup_path(&p);
     let old = std::fs::read(&bak).map_err(|_| Error::not_found("Es gibt keine Sicherung"))?;
     let current = std::fs::read(&p)?;
-    crate::loader::write_atomic(&p, &old)?;
-    crate::loader::write_atomic(&bak, &current)
+    // Erst die jetzige Fassung sichern: scheitert ein Schritt, ist sie nie verloren.
+    crate::loader::write_atomic(&bak, &current)?;
+    crate::loader::write_atomic(&p, &old)
 }
 
 #[cfg(test)]

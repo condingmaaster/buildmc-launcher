@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::paths;
 
 const MAX_LESEN: u64 = 1024 * 1024;
-const MAX_GZ_ROH: u64 = 32 * 1024 * 1024;
+const MAX_GZ_ROH: u64 = 512 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LogFile {
@@ -92,11 +92,24 @@ pub fn read(instance_id: &str, folder: &str, file: &str) -> Result<LogContent> {
     let gz = file.to_ascii_lowercase().ends_with(".gz");
     let mut f = std::fs::File::open(&p)?;
     if gz {
-        let mut buf = Vec::new();
+        // Das ENDE zaehlt (dort steht der Absturz): streamen, nur den letzten Teil behalten;
+        // gesamt begrenzt (Zip-Bombe).
         let mut d = flate2::read::GzDecoder::new(f).take(MAX_GZ_ROH);
-        d.read_to_end(&mut buf).map_err(|_| Error::other("Die Datei laesst sich nicht entpacken"))?;
-        let abgeschnitten = buf.len() as u64 >= MAX_GZ_ROH;
-        return Ok(tail(buf, abgeschnitten));
+        let mut buf: Vec<u8> = Vec::new();
+        let mut chunk = [0u8; 65536];
+        let mut gesamt = 0u64;
+        loop {
+            let n = d.read(&mut chunk).map_err(|_| Error::other("Die Datei laesst sich nicht entpacken"))?;
+            if n == 0 {
+                break;
+            }
+            gesamt += n as u64;
+            buf.extend_from_slice(&chunk[..n]);
+            if buf.len() as u64 > MAX_LESEN * 2 {
+                buf.drain(..buf.len() - MAX_LESEN as usize);
+            }
+        }
+        return Ok(tail(buf, gesamt > MAX_LESEN));
     }
     use std::io::{Seek, SeekFrom};
     let len = meta.len();
