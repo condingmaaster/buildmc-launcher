@@ -748,6 +748,11 @@ pub async fn list_instance_worlds(instance_id: String) -> Result<Vec<crate::worl
 }
 
 #[tauri::command]
+pub async fn world_info(instance_id: String, folder: String) -> Result<crate::worldinfo::WorldInfo> {
+    blocking(move || crate::worldinfo::info(&instance_id, &folder)).await
+}
+
+#[tauri::command]
 pub async fn backup_world(instance_id: String, folder: String) -> Result<crate::world::WorldBackup> {
     ensure_not_running(&instance_id)?;
     blocking(move || crate::world::backup(&instance_id, &folder)).await

@@ -17,7 +17,7 @@ import type {
   CrashReport, Instance, InstalledMod, JavaInfo, SearchIntent,
   JoinTarget, LanServer, Loader, LoaderVersion, ModVersion, Progress, ProjectType,
   ResolvePlan, RunningBedrockInstance, RunningInstance, SavedServer, SearchResult, ServerStatus,
-  Snapshot, Telemetry, World, WorldBackup, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
+  Snapshot, Telemetry, World, WorldBackup, WorldInfo, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
 } from "./types";
 
 /* ---- Sonstiges --------------------------------------------------------- */
@@ -146,6 +146,7 @@ export const screenshots = {
 
 export const worlds = {
   list:          (instanceId: string) => call<World[]>("list_instance_worlds", { instanceId }),
+  info:          (instanceId: string, folder: string) => call<WorldInfo>("world_info", { instanceId, folder }),
   backup:        (instanceId: string, folder: string) => call<WorldBackup>("backup_world", { instanceId, folder }),
   backups:       (instanceId: string) => call<WorldBackup[]>("list_world_backups", { instanceId }),
   restore:       (instanceId: string, file: string) => call<void>("restore_world_backup", { instanceId, file }),

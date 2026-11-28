@@ -39,6 +39,7 @@ pub mod worldstats;
 pub mod schematics;
 pub mod screenshot;
 pub mod world;
+pub mod worldinfo;
 
 pub use error::{Error, Result};
 
@@ -122,6 +123,7 @@ pub fn run() {
             commands::restore_snapshot,
             commands::delete_snapshot,
             commands::list_instance_worlds,
+            commands::world_info,
             commands::backup_world,
             commands::list_world_backups,
             commands::restore_world_backup,

@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProfile, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProfile, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup, WorldInfo } from "../lib/types";
 import "./instance.css";
 
 type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "vorlagen" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
@@ -549,11 +549,40 @@ function Snapshots({ id, notify }: { id: string; notify: (t: any) => void }) {
 
 /* ---- Welten ------------------------------------------------------------ */
 
+const GAME_MODES: Record<string, string> = { survival: "Überleben", creative: "Kreativ", adventure: "Abenteuer", spectator: "Zuschauer" };
+const DIFFICULTIES: Record<string, string> = { peaceful: "Friedlich", easy: "Leicht", normal: "Normal", hard: "Schwer" };
+
+function worldInfoLine(i: WorldInfo): string {
+  return [
+    i.level_name && `„${i.level_name}“`,
+    GAME_MODES[i.game_mode] ?? "Modus unbekannt",
+    DIFFICULTIES[i.difficulty],
+    i.hardcore && "Hardcore",
+    i.cheats && "Cheats an",
+    i.version && `Version ${i.version}`,
+    i.seed !== null && `Seed ${i.seed}`,
+  ].filter(Boolean).join(" · ");
+}
+
 function Worlds({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
   const [list, setList] = useState<World[] | null>(null);
   const [backups, setBackups] = useState<WorldBackup[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [infos, setInfos] = useState<Record<string, WorldInfo | string>>({});
+
+  async function toggleInfo(folder: string) {
+    if (infos[folder]) {
+      setInfos(({ [folder]: _gone, ...rest }) => rest);
+      return;
+    }
+    try {
+      const i = await api.worlds.info(id, folder);
+      setInfos((m) => ({ ...m, [folder]: i }));
+    } catch (e) {
+      setInfos((m) => ({ ...m, [folder]: String(e) }));
+    }
+  }
 
   const load = () => {
     void api.worlds.list(id).then(setList).catch(() => setList([]));
@@ -602,7 +631,17 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
               <span className="mod__file">
                 {bytes(w.size_bytes)} · zuletzt {when(w.modified)}{w.valid ? "" : " · keine level.dat"}
               </span>
+              {infos[w.folder] && (
+                <span className="mod__file">
+                  {typeof infos[w.folder] === "string" ? String(infos[w.folder]) : worldInfoLine(infos[w.folder] as WorldInfo)}
+                </span>
+              )}
             </div>
+            {w.valid && (
+              <Button size="sm" icon="list" onClick={() => void toggleInfo(w.folder)}>
+                {infos[w.folder] ? "Weniger" : "Info"}
+              </Button>
+            )}
             <Button size="sm" icon="camera" disabled={running} busy={busy === `b:${w.folder}`}
                     onClick={() => void act(`b:${w.folder}`, () => api.worlds.backup(id, w.folder), "Welt gesichert")}>
               Sichern

@@ -278,6 +278,18 @@ export interface World {
   valid: boolean;
 }
 
+export interface WorldInfo {
+  level_name: string;
+  game_mode: "survival" | "creative" | "adventure" | "spectator" | "unknown";
+  difficulty: "peaceful" | "easy" | "normal" | "hard" | "unknown";
+  hardcore: boolean;
+  cheats: boolean;
+  seed: number | null;
+  version: string | null;
+  /** Unix-Sekunden, 0 = unbekannt. */
+  last_played: number;
+}
+
 export interface ModProblem {
   kind: "missing_dependency" | "duplicate" | "wrong_loader" | "unreadable";
   filename: string;

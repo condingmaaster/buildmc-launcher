@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, WorldInfo, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -750,6 +750,12 @@ const handlers: Record<string, (a: any) => unknown> = {
     { folder: "Neue_Welt",  name: "Neue Welt",  last_played: "2026-09-27T18:00:00Z" },
     { folder: "Hardcore_3", name: "Hardcore 3", last_played: "2026-09-21T20:14:00Z" },
   ],
+  world_info: ({ folder }: { folder: string }): WorldInfo => {
+    if (!WORLDS.some((w) => w.folder === folder && w.valid)) throw "Diese Welt hat keine level.dat";
+    const hc = folder.startsWith("Hardcore");
+    return { level_name: folder.replace(/_/g, " "), game_mode: hc ? "survival" : "creative", difficulty: hc ? "hard" : "normal",
+             hardcore: hc, cheats: !hc, seed: hc ? -4172144997902289642 : 8675309, version: "1.21.1", last_played: 1_790_000_000 };
+  },
   list_instance_worlds: (): World[] => WORLDS.map((w) => ({ ...w })),
   backup_world: ({ folder }: { folder: string }): WorldBackup => {
     const b = { file: `${folder}-${Math.floor(Date.now() / 1000)}.zip`, world: folder,

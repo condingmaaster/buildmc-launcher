@@ -19,7 +19,7 @@ pub struct InstServer {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Nbt {
+pub(crate) enum Nbt {
     Byte(i8),
     Short(i16),
     Int(i32),
@@ -201,7 +201,7 @@ fn write_payload(out: &mut Vec<u8>, n: &Nbt) {
 }
 
 /// Wurzel-Compound samt Namen.
-fn decode(bytes: &[u8]) -> Result<(String, Vec<(String, Nbt)>)> {
+pub(crate) fn decode(bytes: &[u8]) -> Result<(String, Vec<(String, Nbt)>)> {
     let mut r = Reader { b: bytes, p: 0, depth: 0 };
     if r.u8()? != 10 { return Err(bad()); }
     let name = r.string()?;
@@ -248,7 +248,7 @@ fn entries(root: &mut Vec<(String, Nbt)>) -> &mut Vec<Nbt> {
     unreachable!()
 }
 
-fn field<'a>(c: &'a [(String, Nbt)], key: &str) -> Option<&'a Nbt> {
+pub(crate) fn field<'a>(c: &'a [(String, Nbt)], key: &str) -> Option<&'a Nbt> {
     c.iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
