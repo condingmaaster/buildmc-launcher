@@ -135,8 +135,8 @@ pub async fn import(
     let name = if manifest.name.is_empty() { "CurseForge-Modpack".to_string() } else { manifest.name.clone() };
     let mut instance = crate::instance::create(&name, &manifest.minecraft.version, &loader, false)?;
     instance.fabric_version = loader_version;
-    crate::instance::save(&instance)?;
-    let game_dir = instance.game_dir()?;
+    super::discard_on_err(&instance.id, crate::instance::save(&instance))?;
+    let game_dir = super::discard_on_err(&instance.id, instance.game_dir())?;
 
     let mut items = Vec::new();
     let mut skipped = Vec::new();
@@ -156,7 +156,7 @@ pub async fn import(
     }
 
     let prefix = format!("{}/", manifest.overrides.trim_matches('/'));
-    super::extract_overrides(path, &game_dir, &[prefix.as_str()])?;
+    super::discard_on_err(&instance.id, super::extract_overrides(path, &game_dir, &[prefix.as_str()]))?;
     Ok((instance, items, skipped))
 }
 

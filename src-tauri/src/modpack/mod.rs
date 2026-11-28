@@ -169,6 +169,16 @@ pub fn loader_of(index: &PackIndex) -> (String, Option<String>) {
 /// Gibt die angelegte Instanz und die noch zu ladenden Dateien zurueck --
 /// das Herunterladen uebernimmt der Aufrufer, damit der Fortschritt
 /// sichtbar wird.
+/// Schlaegt ein Schritt nach dem Anlegen der Instanz fehl, kommt die halbe
+/// Instanz in den Papierkorb -- sonst bliebe sie ohne Overrides liegen und
+/// ein zweiter Versuch legte eine Dublette an.
+pub(crate) fn discard_on_err<T>(instance_id: &str, r: Result<T>) -> Result<T> {
+    if r.is_err() {
+        let _ = crate::instance::trash(instance_id);
+    }
+    r
+}
+
 pub fn import(path: &Path) -> Result<(crate::instance::InstanceConfig, Vec<crate::download::Item>)> {
     let index = read_index(path)?;
     let (loader, loader_version) = loader_of(&index);
@@ -182,9 +192,9 @@ pub fn import(path: &Path) -> Result<(crate::instance::InstanceConfig, Vec<crate
     let mut instance = crate::instance::create(&name, &mc_version, &loader, false)?;
     instance.fabric_version = loader_version;
     instance.notes = index.summary.clone().unwrap_or_default();
-    crate::instance::save(&instance)?;
+    discard_on_err(&instance.id, crate::instance::save(&instance))?;
 
-    let game_dir = instance.game_dir()?;
+    let game_dir = discard_on_err(&instance.id, instance.game_dir())?;
     let mut items = Vec::new();
 
     for file in index.files.iter().filter(|f| f.needed_on_client()) {
@@ -202,7 +212,7 @@ pub fn import(path: &Path) -> Result<(crate::instance::InstanceConfig, Vec<crate
         });
     }
 
-    extract_overrides(path, &game_dir, &["overrides/", "client-overrides/"])?;
+    discard_on_err(&instance.id, extract_overrides(path, &game_dir, &["overrides/", "client-overrides/"]))?;
     Ok((instance, items))
 }
 
@@ -584,5 +594,19 @@ mod override_tests {
         assert!(!game.join("MODS.json.").exists());
         assert!(game.join("config/a.toml").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fehlgeschlagener_import_raeumt_die_halbe_instanz_weg() {
+        let inst = crate::instance::create("Import-Rest-Test", "1.21.1", "vanilla", false).unwrap();
+        let dir = crate::paths::instance_dir(&inst.id).unwrap();
+        assert!(dir.exists());
+        let ok: crate::error::Result<u8> = super::discard_on_err(&inst.id, Ok(1));
+        assert_eq!(ok.unwrap(), 1);
+        assert!(dir.exists(), "bei Erfolg bleibt die Instanz");
+        let fehler: crate::error::Result<u8> = super::discard_on_err(&inst.id, Err(crate::error::Error::other("kaputt")));
+        assert!(fehler.is_err());
+        assert!(!dir.exists(), "bei Fehler kommt sie in den Papierkorb");
+        let _ = std::fs::remove_dir_all(crate::paths::trash().unwrap().join(&inst.id));
     }
 }

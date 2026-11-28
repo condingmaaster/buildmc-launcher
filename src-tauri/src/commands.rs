@@ -1078,7 +1078,7 @@ async fn import_pack_file(app: AppHandle, path: &std::path::Path) -> Result<Inst
                 "Nicht automatisch geladen (bei CurseForge von Hand holen und in mods/ legen):\n{}",
                 skipped.join("\n")
             );
-            crate::instance::save(&inst)?;
+            crate::modpack::discard_on_err(&inst.id, crate::instance::save(&inst))?;
         }
         (inst, items)
     } else {
