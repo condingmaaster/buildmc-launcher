@@ -756,6 +756,11 @@ const handlers: Record<string, (a: any) => unknown> = {
     return { level_name: folder.replace(/_/g, " "), game_mode: hc ? "survival" : "creative", difficulty: hc ? "hard" : "normal",
              hardcore: hc, cheats: !hc, seed: hc ? -4172144997902289642 : 8675309, version: "1.21.1", last_played: 1_790_000_000 };
   },
+  world_icon: ({ folder }: { folder: string }): string | null => {
+    if (folder.startsWith("Hardcore")) return null;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="hsl(${(folder.length * 53) % 360},45%,40%)"/><rect y="40" width="64" height="24" fill="hsl(110,40%,30%)"/></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  },
   list_instance_worlds: (): World[] => WORLDS.map((w) => ({ ...w })),
   backup_world: ({ folder }: { folder: string }): WorldBackup => {
     const b = { file: `${folder}-${Math.floor(Date.now() / 1000)}.zip`, world: folder,

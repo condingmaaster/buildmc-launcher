@@ -573,6 +573,7 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [infos, setInfos] = useState<Record<string, WorldInfo | string>>({});
+  const [icons, setIcons] = useState<Record<string, string>>({});
 
   async function toggleInfo(folder: string) {
     if (infos[folder]) {
@@ -588,7 +589,15 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
   }
 
   const load = () => {
-    void api.worlds.list(id).then(setList).catch(() => setList([]));
+    void api.worlds.list(id).then((l) => {
+      setList(l);
+      for (const w of l) {
+        if (!w.valid) continue;
+        void api.worlds.icon(id, w.folder).then((u) => {
+          if (u) setIcons((m) => ({ ...m, [w.folder]: u }));
+        }).catch(() => {});
+      }
+    }).catch(() => setList([]));
     void api.worlds.backups(id).then(setBackups).catch(() => setBackups([]));
   };
   useEffect(load, [id]);
@@ -633,7 +642,9 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
       <ul className="snaps u-stagger">
         {list?.map((w) => (
           <li className="snap" key={w.folder}>
-            <Icon name="folder" size={16} />
+            {icons[w.folder]
+              ? <img src={icons[w.folder]} alt="" width={32} height={32} style={{ imageRendering: "pixelated", borderRadius: 4, flex: "none" }} />
+              : <Icon name="folder" size={16} />}
             <div className="mod__id">
               <span className="mod__name u-truncate">{w.folder}</span>
               <span className="mod__file">

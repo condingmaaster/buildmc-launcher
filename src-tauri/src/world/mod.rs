@@ -50,6 +50,20 @@ fn world_path(instance_id: &str, folder: &str) -> Result<PathBuf> {
     Ok(p)
 }
 
+/// Das Welt-Symbol (`icon.png`, <= 256 KB, nur echte Datei) als `data:`-URL; `None` wenn es keins gibt.
+pub fn icon(instance_id: &str, folder: &str) -> Result<Option<String>> {
+    let p = world_path(instance_id, folder)?.join("icon.png");
+    let Ok(meta) = std::fs::symlink_metadata(&p) else { return Ok(None) };
+    if !meta.is_file() || meta.len() > 256 * 1024 {
+        return Ok(None);
+    }
+    let data = std::fs::read(&p)?;
+    if !data.starts_with(b"\x89PNG") {
+        return Ok(None);
+    }
+    Ok(Some(format!("data:image/png;base64,{}", crate::screenshot::base64(&data))))
+}
+
 fn dir_stats(dir: &Path) -> (u64, u64) {
     let mut size = 0u64;
     let mut newest = 0u64;
@@ -435,6 +449,19 @@ mod tests {
     fn weg(id: &str) {
         let _ = std::fs::remove_dir_all(paths::instance_dir(id).unwrap());
         let _ = std::fs::remove_dir_all(paths::snapshots().unwrap().join(id));
+    }
+
+    #[test]
+    fn welt_symbol_nur_echtes_png() {
+        let id = temp("icon");
+        let w = paths::instance_game_dir(&id).unwrap().join("saves").join("Welt");
+        assert_eq!(icon(&id, "Welt").unwrap(), None);
+        std::fs::write(w.join("icon.png"), b"kein bild").unwrap();
+        assert_eq!(icon(&id, "Welt").unwrap(), None);
+        std::fs::write(w.join("icon.png"), b"\x89PNG\r\n\x1a\nxyz").unwrap();
+        assert!(icon(&id, "Welt").unwrap().unwrap().starts_with("data:image/png;base64,"));
+        assert!(icon(&id, "../x").is_err());
+        weg(&id);
     }
 
     #[test]

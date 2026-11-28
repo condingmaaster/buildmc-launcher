@@ -157,6 +157,7 @@ export const screenshots = {
 export const worlds = {
   list:          (instanceId: string) => call<World[]>("list_instance_worlds", { instanceId }),
   info:          (instanceId: string, folder: string) => call<WorldInfo>("world_info", { instanceId, folder }),
+  icon:          (instanceId: string, folder: string) => call<string | null>("world_icon", { instanceId, folder }),
   backup:        (instanceId: string, folder: string) => call<WorldBackup>("backup_world", { instanceId, folder }),
   backups:       (instanceId: string) => call<WorldBackup[]>("list_world_backups", { instanceId }),
   restore:       (instanceId: string, file: string) => call<void>("restore_world_backup", { instanceId, file }),

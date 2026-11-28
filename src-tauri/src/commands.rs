@@ -753,6 +753,11 @@ pub async fn world_info(instance_id: String, folder: String) -> Result<crate::wo
 }
 
 #[tauri::command]
+pub async fn world_icon(instance_id: String, folder: String) -> Result<Option<String>> {
+    blocking(move || crate::world::icon(&instance_id, &folder)).await
+}
+
+#[tauri::command]
 pub async fn backup_world(instance_id: String, folder: String) -> Result<crate::world::WorldBackup> {
     ensure_not_running(&instance_id)?;
     blocking(move || crate::world::backup(&instance_id, &folder)).await

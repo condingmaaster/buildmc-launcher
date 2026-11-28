@@ -125,6 +125,7 @@ pub fn run() {
             commands::delete_snapshot,
             commands::list_instance_worlds,
             commands::world_info,
+            commands::world_icon,
             commands::backup_world,
             commands::list_world_backups,
             commands::restore_world_backup,
