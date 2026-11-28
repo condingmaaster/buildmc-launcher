@@ -107,17 +107,17 @@ pub fn copy_mod(from_instance: &str, to_instance: &str, filename: &str) -> Resul
     }
     let dst_dir = super::mods_dir(to_instance)?;
     let dst = paths::safe_join(&dst_dir, filename)?;
-    // Gegenpart im anderen Zustand wuerde die Mod doppelt anlegen.
-    let alt = dst_dir.join(meta::toggled_name(filename));
-    if alt.exists() {
-        std::fs::remove_file(&alt)?;
-        meta::remove(to_instance, &meta::toggled_name(filename))?;
-    }
     let tmp = dst_dir.join(format!("{filename}.part"));
     std::fs::copy(&src, &tmp)?;
     if let Err(e) = std::fs::rename(&tmp, &dst) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
+    }
+    // Erst jetzt den Gegenpart im anderen Zustand entfernen (sonst laege die Mod doppelt).
+    let alt = dst_dir.join(meta::toggled_name(filename));
+    if alt.exists() {
+        std::fs::remove_file(&alt)?;
+        meta::remove(to_instance, &meta::toggled_name(filename))?;
     }
     let known = meta::load(from_instance);
     if let Some(m) = known.get(filename) {

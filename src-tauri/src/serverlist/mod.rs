@@ -62,7 +62,7 @@ impl<'a> Reader<'a> {
     }
     fn string(&mut self) -> Result<String> {
         let n = self.i16()? as u16 as usize;
-        Ok(String::from_utf8_lossy(self.take(n)?).into_owned())
+        Ok(mutf8_decode(self.take(n)?))
     }
     fn payload(&mut self, tag: u8) -> Result<Nbt> {
         Ok(match tag {
@@ -105,11 +105,63 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Minecrafts NBT-Strings sind "Modified UTF-8": NUL als C0 80, Zeichen ausserhalb
+/// der BMP als zwei Ersatzzeichen zu je drei Byte.
+fn mutf8_decode(b: &[u8]) -> String {
+    // Normales UTF-8 (ohne Ersatzzeichen/NUL-Sonderform) ist der haeufige Fall.
+    if !b.contains(&0xC0) && !b.contains(&0xED) {
+        return String::from_utf8_lossy(b).into_owned();
+    }
+    let mut units: Vec<u16> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c < 0x80 {
+            units.push(c as u16);
+            i += 1;
+        } else if c & 0xE0 == 0xC0 && i + 1 < b.len() && b[i + 1] & 0xC0 == 0x80 {
+            units.push((((c & 0x1F) as u16) << 6) | (b[i + 1] & 0x3F) as u16);
+            i += 2;
+        } else if c & 0xF0 == 0xE0 && i + 2 < b.len() && b[i + 1] & 0xC0 == 0x80 && b[i + 2] & 0xC0 == 0x80 {
+            units.push((((c & 0x0F) as u16) << 12) | (((b[i + 1] & 0x3F) as u16) << 6) | (b[i + 2] & 0x3F) as u16);
+            i += 3;
+        } else if c & 0xF8 == 0xF0 {
+            // Echtes UTF-8 mit vier Byte (nicht Java-typisch, aber tolerieren).
+            let end = (i + 4).min(b.len());
+            let part = String::from_utf8_lossy(&b[i..end]).into_owned();
+            units.extend(part.encode_utf16());
+            i = end;
+        } else {
+            units.push(0xFFFD);
+            i += 1;
+        }
+    }
+    String::from_utf16_lossy(&units)
+}
+
+fn mutf8_encode(s: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    for u in s.encode_utf16() {
+        match u {
+            0 => out.extend_from_slice(&[0xC0, 0x80]),
+            1..=0x7F => out.push(u as u8),
+            0x80..=0x7FF => out.extend_from_slice(&[0xC0 | (u >> 6) as u8, 0x80 | (u & 0x3F) as u8]),
+            _ => out.extend_from_slice(&[0xE0 | (u >> 12) as u8, 0x80 | ((u >> 6) & 0x3F) as u8, 0x80 | (u & 0x3F) as u8]),
+        }
+    }
+    out
+}
+
 fn put_str(out: &mut Vec<u8>, s: &str) {
-    let b = s.as_bytes();
-    let n = b.len().min(u16::MAX as usize);
-    out.extend_from_slice(&(n as u16).to_be_bytes());
-    out.extend_from_slice(&b[..n]);
+    let mut b = mutf8_encode(s);
+    if b.len() > u16::MAX as usize {
+        let mut n = u16::MAX as usize;
+        // Nicht mitten in einem Zeichen abschneiden.
+        while n > 0 && b[n] & 0xC0 == 0x80 { n -= 1; }
+        b.truncate(n);
+    }
+    out.extend_from_slice(&(b.len() as u16).to_be_bytes());
+    out.extend_from_slice(&b);
 }
 
 fn tag_of(n: &Nbt) -> u8 {
@@ -223,7 +275,7 @@ fn set_field(c: &mut Vec<(String, Nbt)>, key: &str, v: Nbt) {
 fn save(instance_id: &str, name: &str, root: Vec<(String, Nbt)>) -> Result<()> {
     let p = file_path(instance_id)?;
     if let Some(d) = p.parent() { paths::ensure_dir(d)?; }
-    let tmp = p.with_extension("dat.part");
+    let tmp = p.with_extension(format!("dat.{}.part", std::process::id()));
     std::fs::write(&tmp, encode(name, root))?;
     if p.is_file() {
         let _ = std::fs::copy(&p, p.with_extension("dat_old"));
@@ -287,7 +339,7 @@ pub fn remove(instance_id: &str, index: usize) -> Result<()> {
 pub fn shift(instance_id: &str, index: usize, up: bool) -> Result<()> {
     let (rn, mut root) = load(instance_id)?;
     let list = entries(&mut root);
-    let to = if up { index.checked_sub(1) } else { Some(index + 1) };
+    let to = if up { index.checked_sub(1) } else { index.checked_add(1) };
     match to {
         Some(t) if index < list.len() && t < list.len() => list.swap(index, t),
         _ => return Ok(()),
@@ -298,6 +350,18 @@ pub fn shift(instance_id: &str, index: usize, up: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modified_utf8_roundtrip() {
+        // Emoji als Ersatzzeichenpaar, NUL als C0 80.
+        let raw = [0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80, 0xC0, 0x80, b'x'];
+        let s = mutf8_decode(&raw);
+        assert_eq!(s, "\u{1F600}\0x");
+        assert_eq!(mutf8_encode(&s), raw);
+        assert_eq!(mutf8_decode("Grüße".as_bytes()), "Grüße");
+        assert_eq!(mutf8_encode("Grüße"), "Grüße".as_bytes());
+    }
+
 
     fn sample() -> Vec<u8> {
         let srv = |n: &str, ip: &str| Nbt::Compound(vec![

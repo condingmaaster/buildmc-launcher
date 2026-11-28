@@ -75,6 +75,13 @@ pub fn clean(instance_id: &str, folder: &str) -> Result<u64> {
         return Err(Error::other("Dieser Ordner darf nicht aufgeraeumt werden"));
     }
     let dir = paths::instance_game_dir(instance_id)?.join(folder);
+    // Ein Link statt eines Ordners koennte auf fremde Daten zeigen.
+    match std::fs::symlink_metadata(&dir) {
+        Ok(m) if m.file_type().is_symlink() => {
+            return Err(Error::other("Dieser Ordner ist eine Verknuepfung und wird nicht aufgeraeumt"));
+        }
+        _ => {}
+    }
     let Ok(rd) = std::fs::read_dir(&dir) else { return Ok(0) };
     let mut freed = 0;
     for e in rd.flatten() {
@@ -86,7 +93,7 @@ pub fn clean(instance_id: &str, folder: &str) -> Result<u64> {
         }
         let Ok(ft) = e.file_type() else { continue };
         let (size, _) = measure(&p);
-        let ok = if ft.is_dir() { std::fs::remove_dir_all(&p).is_ok() } else { std::fs::remove_file(&p).is_ok() };
+        let ok = if ft.is_dir() && !ft.is_symlink() { std::fs::remove_dir_all(&p).is_ok() } else { std::fs::remove_file(&p).is_ok() };
         if ok {
             freed += size;
         }
