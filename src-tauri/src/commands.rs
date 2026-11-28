@@ -787,6 +787,11 @@ pub async fn check_mods(instance_id: String) -> Result<Vec<crate::mods::check::M
 }
 
 #[tauri::command]
+pub async fn export_mod_list(instance_id: String, include_disabled: bool) -> Result<String> {
+    blocking(move || crate::mods::listing::export(&instance_id, include_disabled)).await
+}
+
+#[tauri::command]
 pub async fn compare_mods(instance_a: String, instance_b: String) -> Result<crate::mods::compare::ModDiff> {
     blocking(move || crate::mods::compare::compare(&instance_a, &instance_b)).await
 }

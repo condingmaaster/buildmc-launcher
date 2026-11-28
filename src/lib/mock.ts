@@ -805,6 +805,12 @@ const handlers: Record<string, (a: any) => unknown> = {
     return out;
   },
   copy_mod_between: () => undefined,
+  export_mod_list: ({ instanceId }: { instanceId: string }): string => {
+    const i = INSTANCES.find((x) => x.id === instanceId);
+    const mods = installed(i?.mods.length ?? 0).filter((m) => m.enabled);
+    return `# ${i?.name ?? "Instanz"}\n\nMinecraft ${i?.mc_version ?? ""} · ${i?.loader ?? ""} · ${mods.length} Mods\n\n` +
+      mods.map((m) => `- ${m.name} ${m.version}`).join("\n") + "\n";
+  },
   check_mods: (): ModProblem[] => [
     { kind: "missing_dependency", filename: "sodium-extra-0.6.0.jar", name: "Sodium Extra",
       message: "Braucht „sodium“, das nicht installiert ist" },

@@ -3,6 +3,7 @@
 pub mod check;
 pub mod compare;
 pub mod jar;
+pub mod listing;
 pub mod meta;
 pub mod plan;
 

@@ -125,6 +125,7 @@ pub fn run() {
             commands::duplicate_world,
             commands::delete_world,
             commands::check_mods,
+            commands::export_mod_list,
             commands::compare_mods,
             commands::copy_mod_between,
             commands::list_pack_files,

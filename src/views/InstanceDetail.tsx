@@ -210,6 +210,16 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
     }
   }
 
+  async function copyList() {
+    try {
+      const text = await api.modCheck.exportList(id, false);
+      await navigator.clipboard.writeText(text);
+      notify({ kind: "ok", title: "Mod-Liste kopiert", detail: "Als Markdown, z. B. für Discord oder Foren." });
+    } catch (e) {
+      notify({ kind: "risk", title: "Kopieren fehlgeschlagen", detail: String(e) });
+    }
+  }
+
   const go = useApp((s) => s.go);
   const load = () => void api.mods.installed(id).then(setMods).catch((e) => {
     setMods([]);
@@ -241,6 +251,7 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
         <Button size="sm" icon="plus" onClick={add}>Hinzufügen</Button>
         <Button size="sm" icon="check" busy={checking} onClick={() => void runCheck()}>Prüfen</Button>
         <Button size="sm" icon="puzzle" onClick={() => setCmpOpen((v) => !v)}>Vergleichen</Button>
+        <Button size="sm" icon="check" onClick={() => void copyList()}>Liste kopieren</Button>
         {outdated.length > 0 && (
           <Button tone="primary" size="sm" icon="refresh"
                   onClick={() => void api.mods.updateAll(id).then(() => {

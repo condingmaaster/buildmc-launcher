@@ -77,6 +77,8 @@ export const snapshots = {
 /* ---- Welten ---------------------------------------------------------- */
 export const modCheck = {
   run: (instanceId: string) => call<ModProblem[]>("check_mods", { instanceId }),
+  exportList: (instanceId: string, includeDisabled: boolean) =>
+               call<string>("export_mod_list", { instanceId, includeDisabled }),
   compare: (instanceA: string, instanceB: string) => call<ModDiff>("compare_mods", { instanceA, instanceB }),
   copy: (fromInstance: string, toInstance: string, filename: string) =>
           call<void>("copy_mod_between", { fromInstance, toInstance, filename }),
