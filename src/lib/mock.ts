@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, WorldInfo, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, WorldInfo, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, LogFile, LogContent, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -899,6 +899,17 @@ const handlers: Record<string, (a: any) => unknown> = {
     if (!INST_SERVERS[index] || t < 0 || t >= INST_SERVERS.length) return;
     [INST_SERVERS[index], INST_SERVERS[t]] = [INST_SERVERS[t]!, INST_SERVERS[index]!];
   },
+  list_log_files: (): LogFile[] => [
+    { folder: "logs", file: "latest.log", size_bytes: 4200, modified: Math.floor(Date.now() / 1000) - 600 },
+    { folder: "logs", file: "2026-11-27-1.log.gz", size_bytes: 1800, modified: Math.floor(Date.now() / 1000) - 86_400 },
+    { folder: "crash-reports", file: "crash-2026-11-26_20.14.03-client.txt", size_bytes: 900, modified: Math.floor(Date.now() / 1000) - 172_800 },
+  ],
+  read_log_file: ({ file }: { file: string }): LogContent => ({
+    truncated: false,
+    text: file.startsWith("crash")
+      ? "---- Minecraft Crash Report ----\nDescription: Ticking entity\n\njava.lang.NullPointerException: Cannot invoke \"x\"\n\tat net.minecraft.Foo.bar(Foo.java:42)\n"
+      : "[18:01:02] [main/INFO]: Loading Minecraft\n[18:01:03] [main/WARN]: Mod xyz ist veraltet\n[18:01:05] [Render thread/ERROR]: Shader konnte nicht geladen werden\n[18:01:09] [main/INFO]: Fertig\n",
+  }),
   get_notes: ({ instanceId }: { instanceId: string }): string => NOTES[instanceId] ?? "",
   save_notes: ({ instanceId, text }: { instanceId: string; text: string }) => {
     if (text.length > 256 * 1024) throw new Error("Die Notizen sind zu lang (höchstens 256 KB)");

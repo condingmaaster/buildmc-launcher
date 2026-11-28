@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProfile, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup, WorldInfo } from "../lib/types";
+import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProfile, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, LogFile, LogContent, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup, WorldInfo } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "vorlagen" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "vorlagen" | "pakete" | "konfig" | "server" | "speicher" | "protokolle" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -82,6 +82,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "konfig",         label: "Konfig", icon: "gear" },
             { value: "server",         label: "Server", icon: "server" },
             { value: "speicher",      label: "Speicher", icon: "chip" },
+            { value: "protokolle",   label: "Protokolle", icon: "list" },
             { value: "notizen",       label: "Notizen", icon: "list" },
             { value: "screenshots",   label: "Screenshots", icon: "camera" },
             { value: "sicherungen",    label: "Sicherungen", icon: "camera" },
@@ -102,6 +103,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "konfig"        && <ConfigEditor id={id} running={running} notify={notify} />}
         {tab === "server"        && <ServerList id={id} running={running} notify={notify} />}
         {tab === "speicher"      && <Storage id={id} running={running} notify={notify} />}
+        {tab === "protokolle"    && <LogViewer id={id} />}
         {tab === "notizen"       && <Notes id={id} notify={notify} />}
         {tab === "screenshots"   && <Screenshots id={id} notify={notify} />}
         {tab === "sicherungen"   && <Snapshots id={id} notify={notify} />}
@@ -1000,6 +1002,85 @@ function ServerList({ id, running, notify }: { id: string; running: boolean; not
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function LogViewer({ id }: { id: string }) {
+  const [files, setFiles] = useState<LogFile[] | null>(null);
+  const [sel, setSel] = useState<LogFile | null>(null);
+  const [content, setContent] = useState<LogContent | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [only, setOnly] = useState<"all" | "warn" | "error">("all");
+
+  const load = () => { void api.logview.list(id).then(setFiles).catch(() => setFiles([])); };
+  useEffect(() => { setSel(null); setContent(null); load(); }, [id]);
+
+  useEffect(() => {
+    if (!sel) return;
+    let alive = true;
+    setContent(null); setError(null);
+    api.logview.read(id, sel.folder, sel.file)
+      .then((c) => { if (alive) setContent(c); })
+      .catch((e) => { if (alive) setError(String(e)); });
+    return () => { alive = false; };
+  }, [id, sel]);
+
+  const lines = (content?.text ?? "").split("\n");
+  const q = query.trim().toLowerCase();
+  const shownLines = lines.filter((l) => {
+    if (q && !l.toLowerCase().includes(q)) return false;
+    if (only === "error") return /\/(ERROR|FATAL)\]|Exception|^\tat /.test(l);
+    if (only === "warn") return /\/(WARN|ERROR|FATAL)\]/.test(l);
+    return true;
+  });
+  const shown = shownLines.slice(-5000);
+
+  return (
+    <section className="pane">
+      <div className="pane__bar">
+        <p className="pane__lead">Protokolle und Absturzberichte dieser Instanz – nur zum Lesen. Bei sehr großen Dateien wird das Ende gezeigt.</p>
+        <Button size="sm" icon="folder" onClick={() => void api.instances.openFolder(id)}>Ordner öffnen</Button>
+      </div>
+
+      {files && !files.length && <Empty icon="list" title="Noch keine Protokolle" detail="Sie entstehen, sobald du die Instanz gestartet hast." />}
+
+      {!!files?.length && (
+        <div className="field">
+          <span className="field__label">Datei</span>
+          <select className="input" aria-label="Protokolldatei" value={sel ? `${sel.folder}/${sel.file}` : ""}
+                  onChange={(e) => setSel(files.find((f) => `${f.folder}/${f.file}` === e.target.value) ?? null)}>
+            <option value="">Datei wählen …</option>
+            {files.map((f) => (
+              <option key={`${f.folder}/${f.file}`} value={`${f.folder}/${f.file}`}>
+                {f.folder === "crash-reports" ? "Absturz: " : ""}{f.file} ({bytes(f.size_bytes)}{f.modified ? `, ${ago(new Date(f.modified * 1000).toISOString())}` : ""})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {sel && (
+        <div className="pane__bar">
+          <input className="input" placeholder="Suchen …" aria-label="Im Protokoll suchen" value={query}
+                 onChange={(e) => setQuery(e.target.value)} />
+          <Segmented label="Filter" value={only} onChange={setOnly}
+                     options={[{ value: "all", label: "Alles" }, { value: "warn", label: "Warnungen+" }, { value: "error", label: "Fehler" }]} />
+          <Button size="sm" icon="check" disabled={!content}
+                  onClick={() => void navigator.clipboard?.writeText(shownLines.join("\n"))}>Kopieren</Button>
+        </div>
+      )}
+
+      {error && <p className="mod__file">{error}</p>}
+      {sel && content && (
+        <>
+          {content.truncated && <p className="mod__file">Nur das Ende der Datei wird gezeigt.</p>}
+          <pre className="input" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all", maxHeight: 420, overflow: "auto", fontSize: 12 }}
+               aria-label="Protokollinhalt">{shown.join("\n") || "Keine passenden Zeilen."}</pre>
+          {shownLines.length > shown.length && <p className="mod__file">Es werden die letzten 5000 von {shownLines.length} Zeilen gezeigt.</p>}
+        </>
+      )}
     </section>
   );
 }

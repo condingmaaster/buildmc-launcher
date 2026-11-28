@@ -381,6 +381,20 @@ export interface StorageEntry {
   cleanable: boolean;
 }
 
+export interface LogFile {
+  /** "logs" oder "crash-reports". */
+  folder: string;
+  file: string;
+  size_bytes: number;
+  modified: number;
+}
+
+export interface LogContent {
+  text: string;
+  /** Nur das Ende der Datei wird gezeigt. */
+  truncated: boolean;
+}
+
 export interface Screenshot {
   file: string;
   size_bytes: number;

@@ -33,6 +33,7 @@ pub mod configfiles;
 pub mod packfiles;
 pub mod serverlist;
 pub mod storage;
+pub mod logview;
 pub mod notes;
 pub mod datapacks;
 pub mod worldstats;
@@ -154,6 +155,8 @@ pub fn run() {
             commands::update_instance_server,
             commands::remove_instance_server,
             commands::shift_instance_server,
+            commands::list_log_files,
+            commands::read_log_file,
             commands::get_notes,
             commands::save_notes,
             commands::storage_usage,

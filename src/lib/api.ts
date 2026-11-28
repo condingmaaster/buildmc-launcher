@@ -9,7 +9,7 @@
 
 import { call, on } from "./bridge";
 import type {
-  ModProfile, ModProfileResult,
+  ModProfile, ModProfileResult, LogFile, LogContent,
   ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry,
   Account, AiLogEvent, AiModel, AiStatus, AssistantSession, BedrockInstance, BedrockStatus,
   BedrockVersion, ConflictExplanation, Config,
@@ -126,6 +126,12 @@ export const instServers = {
             call<void>("update_instance_server", { instanceId, index, name, ip }),
   remove: (instanceId: string, index: number) => call<void>("remove_instance_server", { instanceId, index }),
   shift:  (instanceId: string, index: number, up: boolean) => call<void>("shift_instance_server", { instanceId, index, up }),
+};
+
+export const logview = {
+  list: (instanceId: string) => call<LogFile[]>("list_log_files", { instanceId }),
+  read: (instanceId: string, folder: string, file: string) =>
+          call<LogContent>("read_log_file", { instanceId, folder, file }),
 };
 
 export const notes = {

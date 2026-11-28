@@ -917,6 +917,16 @@ pub async fn shift_instance_server(instance_id: String, index: usize, up: bool) 
 }
 
 #[tauri::command]
+pub async fn list_log_files(instance_id: String) -> Result<Vec<crate::logview::LogFile>> {
+    blocking(move || crate::logview::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn read_log_file(instance_id: String, folder: String, file: String) -> Result<crate::logview::LogContent> {
+    blocking(move || crate::logview::read(&instance_id, &folder, &file)).await
+}
+
+#[tauri::command]
 pub async fn get_notes(instance_id: String) -> Result<String> {
     blocking(move || crate::notes::get(&instance_id)).await
 }
