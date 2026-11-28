@@ -79,9 +79,16 @@ async fn versions_of(slug: &str, mc_version: &str, loader: &str) -> Result<Vec<M
         "https://api.modrinth.com/v2/project/{slug}/version\
          ?game_versions=%5B%22{mc_version}%22%5D&loaders=%5B%22{loader}%22%5D"
     );
-    // Ein unbekanntes Projekt ist kein Fehler des Nutzers -- dann gilt die
+    let resp = http::client().get(&url).send().await?;
+    // Ein unbekanntes Projekt (404) ist kein Fehler des Nutzers -- dann gilt die
     // Rolle als nicht besetzbar und der naechste Anwaerter kommt dran.
-    Ok(http::get_json::<Vec<ModrinthVersion>>(&url).await.unwrap_or_default())
+    // Netz- und Serverfehler dagegen duerfen nicht als "nicht verfuegbar"
+    // durchgehen, sonst wirkt ein Verbindungsabbruch wie eine leere Rolle.
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(Vec::new());
+    }
+    let bytes = resp.error_for_status()?.bytes().await?;
+    Ok(serde_json::from_slice(&bytes)?)
 }
 
 /// Endgueltige Fassungen zuerst, dann Beta, dann Alpha.
@@ -116,13 +123,13 @@ fn into_resolved(slug: &str, v: ModrinthVersion) -> Option<ResolvedMod> {
     })
 }
 
-async fn resolve_role(role: &Role, mc_version: &str, loader: &str) -> ResolvedRole {
+async fn resolve_role(role: &Role, mc_version: &str, loader: &str) -> Result<ResolvedRole> {
     let mut skipped = Vec::new();
 
     for candidate in role.candidates {
-        let found = versions_of(candidate, mc_version, loader).await.unwrap_or_default();
+        let found = versions_of(candidate, mc_version, loader).await?;
         if let Some(chosen) = best(found).and_then(|v| into_resolved(candidate, v)) {
-            return ResolvedRole {
+            return Ok(ResolvedRole {
                 role_id: role.id.into(),
                 label: role.label.into(),
                 why: role.why.into(),
@@ -130,12 +137,12 @@ async fn resolve_role(role: &Role, mc_version: &str, loader: &str) -> ResolvedRo
                 chosen: Some(chosen),
                 skipped,
                 note: None,
-            };
+            });
         }
         skipped.push((*candidate).to_string());
     }
 
-    ResolvedRole {
+    Ok(ResolvedRole {
         role_id: role.id.into(),
         label: role.label.into(),
         why: role.why.into(),
@@ -148,7 +155,7 @@ async fn resolve_role(role: &Role, mc_version: &str, loader: &str) -> ResolvedRo
                      bringt die Stufe deutlich weniger.")
         }),
         skipped,
-    }
+    })
 }
 
 /// Stellt den Plan fuer eine Minecraft-Version zusammen.
@@ -156,7 +163,7 @@ pub async fn plan(mc_version: &str, loader: &str, level: Level) -> Result<Optimi
     let mut resolved = Vec::new();
 
     for role in roles::for_level(level) {
-        resolved.push(resolve_role(role, mc_version, loader).await);
+        resolved.push(resolve_role(role, mc_version, loader).await?);
     }
 
     let total_bytes = resolved
