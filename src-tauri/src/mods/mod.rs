@@ -312,24 +312,36 @@ pub async fn check_updates(
 ) -> Result<Vec<InstalledMod>> {
     let mut mods = list(instance_id)?;
 
-    for m in mods.iter_mut() {
-        let (Some(project_id), Some(current)) = (&m.project_id, &m.version_id) else {
-            // Von Hand hinzugefuegte Mods lassen sich nicht zuordnen.
-            continue;
-        };
+    // Nur Modrinth-Mods: eine CurseForge-Kennung bei Modrinth nachzufragen
+    // fuehrt bestenfalls ins Leere. Parallel, sonst dauert die Pruefung bei
+    // hundert Mods Minuten.
+    use futures::stream::{self, StreamExt};
+    let anfragen: Vec<(usize, String, String)> = mods
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.provider.as_deref().unwrap_or("modrinth") == "modrinth")
+        .filter_map(|(i, m)| Some((i, m.project_id.clone()?, m.version_id.clone()?)))
+        .collect();
+    let antworten: Vec<(usize, String, Vec<modrinth::ModVersion>)> = stream::iter(anfragen)
+        .map(|(i, project_id, current)| async move {
+            let v = modrinth::versions(&project_id, Some(game_version), Some(loader))
+                .await
+                .unwrap_or_default();
+            (i, current, v)
+        })
+        .buffer_unordered(8)
+        .collect()
+        .await;
 
-        let available = modrinth::versions(project_id, Some(game_version), Some(loader))
-            .await
-            .unwrap_or_default();
-
+    for (i, current, available) in antworten {
         // Die neueste endgueltige Fassung, sofern sie eine andere ist.
         if let Some(newest) = available
             .iter()
             .find(|v| v.release_type == "release")
             .or_else(|| available.first())
         {
-            if &newest.version_id != current {
-                m.update_available = Some(newest.version_number.clone());
+            if newest.version_id != current {
+                mods[i].update_available = Some(newest.version_number.clone());
             }
         }
     }
