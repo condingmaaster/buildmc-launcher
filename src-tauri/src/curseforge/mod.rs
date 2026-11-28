@@ -96,6 +96,8 @@ struct RawMod {
     latest_files_indexes: Vec<RawFileIndex>,
     #[serde(rename = "dateModified")]
     date_modified: String,
+    #[serde(rename = "classId", default)]
+    class_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -391,6 +393,52 @@ pub async fn version(version_id: &str) -> Result<ModVersion> {
         .ok_or_else(|| crate::Error::not_found("Diese Fassung hat keine herunterladbare Datei"))
 }
 
+/// Eine Datei, die ihr Autor nur ueber die CurseForge-Seite herausgibt --
+/// die Schnittstelle liefert dafuer keine Download-Adresse.
+#[derive(Debug, Clone, serde::Serialize, Deserialize, PartialEq)]
+pub struct BlockedFile {
+    pub title: String,
+    pub filename: String,
+    pub sha1: Option<String>,
+    pub size: u64,
+    /// Download-Seite genau dieser Datei.
+    pub page_url: String,
+}
+
+/// Seitenpfad je Inhaltsart (CurseForge-`classId`).
+fn class_path(class_id: Option<u64>) -> &'static str {
+    match class_id {
+        Some(12) => "texture-packs",
+        Some(6552) => "shaders",
+        Some(6945) => "data-packs",
+        _ => "mc-mods",
+    }
+}
+
+pub fn download_page(class_id: Option<u64>, slug: &str, file_id: u64) -> String {
+    format!("https://www.curseforge.com/minecraft/{}/{slug}/download/{file_id}", class_path(class_id))
+}
+
+/// Angaben zu einer gesperrten Datei, damit der Nutzer sie gezielt holen
+/// und der Launcher sie danach wiedererkennen kann.
+pub async fn blocked_file(version_id: &str) -> Result<BlockedFile> {
+    let Some((mod_id, file_id)) = version_id.split_once(':') else {
+        return Err(crate::Error::not_found("Keine CurseForge-Fassungskennung"));
+    };
+    let key = crate::ai::keys::curseforge_api_key()
+        .ok_or_else(|| crate::Error::not_found("Kein CurseForge-Schlüssel hinterlegt"))?;
+    let file: FileResponse = http::get_json_with_key(&format!("{BASE}/mods/{mod_id}/files/{file_id}"), HEADER, &key).await?;
+    let m: ModResponse = http::get_json_with_key(&format!("{BASE}/mods/{mod_id}"), HEADER, &key).await?;
+    let f = file.data;
+    Ok(BlockedFile {
+        title: m.data.name,
+        sha1: f.hashes.iter().find(|h| h.algo == 1).map(|h| h.value.to_ascii_lowercase()),
+        size: f.file_length,
+        page_url: download_page(m.data.class_id, &m.data.slug, f.id),
+        filename: f.file_name,
+    })
+}
+
 /// Titel und Symbol eines einzelnen Mods -- fuer Sammelabfragen wie bei
 /// Modrinth gibt es hier keinen Batch-Endpunkt, deshalb einzeln.
 pub async fn project(id: &str) -> Result<(String, Option<String>)> {
@@ -463,7 +511,15 @@ mod tests {
                 RawFileIndex { game_version: "1.21.1".into(), mod_loader: Some(4) },
             ],
             date_modified: "2026-01-01T00:00:00Z".into(),
+            class_id: Some(6),
         }
+    }
+
+    #[test]
+    fn download_seite_je_inhaltsart() {
+        assert_eq!(download_page(Some(6), "jei", 42), "https://www.curseforge.com/minecraft/mc-mods/jei/download/42");
+        assert_eq!(download_page(Some(12), "faithful", 7), "https://www.curseforge.com/minecraft/texture-packs/faithful/download/7");
+        assert_eq!(download_page(None, "x", 1), "https://www.curseforge.com/minecraft/mc-mods/x/download/1");
     }
 
     #[test]

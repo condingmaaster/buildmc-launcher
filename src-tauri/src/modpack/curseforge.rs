@@ -102,11 +102,11 @@ fn folder_for(filename: &str) -> &'static str {
 
 /// Legt die Instanz an und loest die Dateien auf.
 ///
-/// Gibt Instanz, die zu ladenden Dateien und die Namen der uebersprungenen
-/// Dateien zurueck.
+/// Gibt Instanz, die zu ladenden Dateien und die gesperrten Dateien zurueck,
+/// die der Nutzer selbst holen muss.
 pub async fn import(
     path: &Path,
-) -> Result<(crate::instance::InstanceConfig, Vec<crate::download::Item>, Vec<String>)> {
+) -> Result<(crate::instance::InstanceConfig, Vec<crate::download::Item>, Vec<crate::curseforge::BlockedFile>)> {
     if crate::ai::keys::curseforge_api_key().is_none() {
         return Err(Error::other(
             "Für CurseForge-Modpacks wird ein CurseForge-Schlüssel gebraucht (Einstellungen).",
@@ -150,10 +150,28 @@ pub async fn import(
                     size: v.size_bytes,
                 });
             }
-            Ok(v) => skipped.push(if v.filename.is_empty() { id } else { v.filename }),
-            Err(_) => skipped.push(id),
+            _ => skipped.push(id),
         }
     }
+    // Fuer die gesperrten Dateien Name, Pruefsumme und Download-Seite holen --
+    // damit der Nutzer sie gezielt laden und der Launcher sie danach selbst
+    // einsortieren kann. Scheitert das, bleibt wenigstens die Kennung.
+    let skipped: Vec<crate::curseforge::BlockedFile> = stream::iter(skipped)
+        .map(|id| async move {
+            crate::curseforge::blocked_file(&id).await.unwrap_or_else(|_| {
+                let (m, f) = id.split_once(':').unwrap_or((id.as_str(), ""));
+                crate::curseforge::BlockedFile {
+                    title: format!("CurseForge-Projekt {m}"),
+                    filename: String::new(),
+                    sha1: None,
+                    size: 0,
+                    page_url: format!("https://www.curseforge.com/projects/{m}{}", if f.is_empty() { String::new() } else { format!("?file={f}") }),
+                }
+            })
+        })
+        .buffer_unordered(4)
+        .collect()
+        .await;
 
     let prefix = format!("{}/", manifest.overrides.trim_matches('/'));
     super::discard_on_err(&instance.id, super::extract_overrides(path, &game_dir, &[prefix.as_str()]))?;

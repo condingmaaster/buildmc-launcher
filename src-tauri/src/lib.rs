@@ -7,6 +7,7 @@ pub mod bedrock;
 pub mod bridge;
 pub mod commands;
 pub mod curseforge;
+pub mod discord;
 pub mod discover;
 pub mod download;
 pub mod error;
@@ -57,6 +58,7 @@ pub fn run() {
         .setup(|app| {
             // Live-Werte senden, solange die Anwendung laeuft.
             bridge::start_telemetry(app.handle().clone());
+            discord::start();
             // Mitgelieferte Rust-Editionen (Horizon, BHH) liegen in den Anwendungs-Ressourcen.
             {
                 use tauri::Manager;
@@ -73,6 +75,9 @@ pub fn run() {
             commands::get_config,
             commands::save_config,
             commands::get_system_memory,
+            commands::discord_available,
+            commands::blocked_files,
+            commands::collect_blocked_files,
             // Instanzen
             commands::list_instances,
             commands::create_instance,

@@ -8,6 +8,7 @@ import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../compone
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
 import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProfile, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, LogFile, LogContent, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup, WorldInfo } from "../lib/types";
 import "./instance.css";
+import { BlockedFiles } from "./BlockedFiles";
 
 type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "vorlagen" | "pakete" | "konfig" | "server" | "speicher" | "protokolle" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
 
@@ -310,9 +311,12 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
 
   if (!mods) return <div className="inst__load"><span className="btn__spin" /></div>;
   if (!mods.length) {
-    return <Empty icon="puzzle" title="Keine Mods installiert"
-                  detail="Unter „Entdecken“ findest du Mods für diese Instanz."
-                  action={<Button tone="primary" icon="plus" onClick={add}>Mods hinzufügen</Button>} />;
+    return <>
+      <BlockedFiles id={id} notify={notify} onAdded={load} />
+      <Empty icon="puzzle" title="Keine Mods installiert"
+             detail="Unter „Entdecken“ findest du Mods für diese Instanz."
+             action={<Button tone="primary" icon="plus" onClick={add}>Mods hinzufügen</Button>} />
+    </>;
   }
 
   const shown = filter
@@ -342,6 +346,7 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
         )}
       </div>
 
+      <BlockedFiles id={id} notify={notify} onAdded={load} />
       {profOpen && <ModProfiles id={id} running={running} notify={notify} onChanged={load} />}
       {cmpOpen && <ModCompare id={id} notify={notify} onChanged={load} />}
 

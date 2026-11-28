@@ -496,6 +496,15 @@ const handlers: Record<string, (a: any) => unknown> = {
 
   list_servers: () => SERVERS,
   get_system_memory: () => 32 * 1024,
+  discord_available: () => true,
+  blocked_files: () => [
+    { title: "OptiFine", filename: "OptiFine_1.20.1_HD_U_I6.jar", sha1: null, size: 0,
+      page_url: "https://www.curseforge.com/minecraft/mc-mods/optifine/download/1" },
+  ],
+  collect_blocked_files: () => ({ added: [], remaining: [
+    { title: "OptiFine", filename: "OptiFine_1.20.1_HD_U_I6.jar", sha1: null, size: 0,
+      page_url: "https://www.curseforge.com/minecraft/mc-mods/optifine/download/1" },
+  ] }),
 
   list_instance_mods: async ({ instanceId }: { instanceId: string }) => {
     const n = INSTANCES.find((i) => i.id === instanceId)?.mods.length ?? 0;

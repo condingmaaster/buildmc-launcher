@@ -653,7 +653,7 @@ pub async fn ask_json_streaming(
 
         if versuch >= 2 {
             return Err(Error::other(
-                "Das Modell lieferte keine Antwort -- vermutlich hat das                  Nachdenken oder die Werkzeuge das gesamte Tokenbudget aufgebraucht",
+                "Das Modell lieferte keine Antwort -- vermutlich hat das Nachdenken oder die Werkzeuge das gesamte Tokenbudget aufgebraucht",
             ));
         }
         if strip_completion_extras(&mut body) {

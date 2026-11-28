@@ -12,6 +12,7 @@
 //! Beim Ausgeben wird dieselbe Trennung eingehalten: Mods aus den Portalen
 //! werden als Verweis eingetragen, nur eigene Dateien wandern ins Archiv.
 
+pub mod blocked;
 pub mod curseforge;
 pub mod foreign;
 

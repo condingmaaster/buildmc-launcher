@@ -18,12 +18,15 @@ import type {
   JoinTarget, LanServer, Loader, LoaderVersion, ModVersion, Progress, ProjectType,
   ResolvePlan, RunningBedrockInstance, RunningInstance, SavedServer, SearchResult, ServerStatus,
   Snapshot, Telemetry, UpdateInfo, ProjectPage, RadarReport, Watch, World, WorldBackup, WorldInfo, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
+  BlockedFile, BlockedCollected,
 } from "./types";
 
 /* ---- Sonstiges --------------------------------------------------------- */
 export const system = {
   /** Oeffnet eine http(s)-Adresse im Standardbrowser. */
   openExternal: (url: string) => call<void>("open_external", { url }),
+  /** Ob diese Ausgabe die Discord-Anwesenheit kann. */
+  discordAvailable: () => call<boolean>("discord_available"),
 };
 
 /* ---- Konten ---------------------------------------------------------- */
@@ -233,6 +236,11 @@ export const lan = {
 };
 
 /* ---- Mods ------------------------------------------------------------ */
+export const blocked = {
+  list:    (instanceId: string) => call<BlockedFile[]>("blocked_files", { instanceId }),
+  collect: (instanceId: string) => call<BlockedCollected>("collect_blocked_files", { instanceId }),
+};
+
 export const mods = {
   search: (query: string, gameVersion: string | null, loader: Loader | null,
            projectType: ProjectType, page: number, sort?: string) =>

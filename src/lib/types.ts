@@ -752,3 +752,17 @@ export interface Watch {
   loader: string;
   ready_version: string | null;
 }
+
+/** Gesperrte CurseForge-Datei, die von Hand geholt werden muss. */
+export interface BlockedFile {
+  title: string;
+  filename: string;
+  sha1: string | null;
+  size: number;
+  page_url: string;
+}
+
+export interface BlockedCollected {
+  added: string[];
+  remaining: BlockedFile[];
+}

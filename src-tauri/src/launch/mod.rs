@@ -403,7 +403,7 @@ pub async fn start(
         Err(e) => {
             process::note(
                 instance_id,
-                &format!("Zugriffstoken konnte nicht erneuert werden ({e}) -- Start läuft mit dem                           bestehenden Token weiter, einzelne Online-Funktionen können fehlschlagen"),
+                &format!("Zugriffstoken konnte nicht erneuert werden ({e}) -- Start läuft mit dem bestehenden Token weiter, einzelne Online-Funktionen können fehlschlagen"),
                 &events,
             );
             picked.clone()
@@ -526,7 +526,7 @@ pub async fn start(
             if config.security_mode == crate::security::Mode::Block {
                 let namen: Vec<_> = funde.iter().map(|f| f.filename.as_str()).collect();
                 return Err(Error::other(format!(
-                    "Start verweigert -- auffällig: {}. In den Sicherheitseinstellungen                      kann der Fund bewusst freigegeben werden.",
+                    "Start verweigert -- auffällig: {}. In den Sicherheitseinstellungen kann der Fund bewusst freigegeben werden.",
                     namen.join(", ")
                 )));
             }

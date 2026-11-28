@@ -37,6 +37,27 @@ pub fn save_config(mut config: Config) -> Result<()> {
     crate::store::save_config(&config)
 }
 
+/// Dateien eines CurseForge-Modpacks, die noch von Hand geholt werden muessen.
+#[tauri::command]
+pub fn blocked_files(instance_id: String) -> Vec<crate::curseforge::BlockedFile> {
+    crate::modpack::blocked::load(&instance_id)
+}
+
+/// Sucht die gesperrten Dateien im Downloads-Ordner und sortiert sie ein.
+#[tauri::command]
+pub async fn collect_blocked_files(instance_id: String) -> Result<crate::modpack::blocked::Collected> {
+    tokio::task::spawn_blocking(move || crate::modpack::blocked::collect(&instance_id))
+        .await
+        .map_err(|e| crate::Error::other(e.to_string()))?
+}
+
+/// Ob diese Ausgabe die Discord-Anwesenheit kann (braucht eine beim Bauen
+/// hinterlegte Anwendungskennung).
+#[tauri::command]
+pub fn discord_available() -> bool {
+    crate::discord::available()
+}
+
 #[tauri::command]
 pub fn get_system_memory() -> u64 {
     use sysinfo::System;
@@ -1298,9 +1319,10 @@ async fn import_pack_file(app: AppHandle, path: &std::path::Path) -> Result<Inst
         // Gesperrte Dateien muss der Nutzer selbst holen -- das soll er
         // sehen, nicht erst im Spiel merken.
         if !skipped.is_empty() {
+            crate::modpack::discard_on_err(&inst.id, crate::modpack::blocked::save(&inst.id, &skipped))?;
             inst.notes = format!(
-                "Nicht automatisch geladen (bei CurseForge von Hand holen und in mods/ legen):\n{}",
-                skipped.join("\n")
+                "Nicht automatisch geladen (bei CurseForge von Hand holen – der Launcher sortiert sie aus dem Downloads-Ordner selbst ein):\n{}",
+                skipped.iter().map(|b| b.title.as_str()).collect::<Vec<_>>().join("\n")
             );
             crate::modpack::discard_on_err(&inst.id, crate::instance::save(&inst))?;
         }

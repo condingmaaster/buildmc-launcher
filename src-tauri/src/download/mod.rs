@@ -53,6 +53,40 @@ impl Sink for Silent {
     fn emit(&self, _: &Progress) {}
 }
 
+/// Puffer, der nach dem Download frei bleiben soll: Minecraft schreibt
+/// beim Spielen Welten, Logs und Caches, und eine randvolle Platte macht
+/// auch dem Rest des Systems Aerger.
+const RESERVE: u64 = 300 * 1024 * 1024;
+
+fn check_space(needed: u64, free: u64) -> Result<()> {
+    if needed == 0 || needed + RESERVE <= free {
+        return Ok(());
+    }
+    let mb = |b: u64| (b + 1024 * 1024 - 1) / (1024 * 1024);
+    Err(Error::other(format!(
+        "Nicht genug Speicherplatz: gebraucht werden etwa {} MB, frei sind nur {} MB. \
+         Räume Platz frei (z. B. in einer Instanz unter Speicher → Aufräumen) und versuch es erneut.",
+        mb(needed + RESERVE),
+        mb(free)
+    )))
+}
+
+/// Freier Platz auf dem Laufwerk, auf dem `path` liegt (bzw. liegen wird).
+fn free_space(path: &std::path::Path) -> Option<u64> {
+    let mut p = path.to_path_buf();
+    while !p.exists() {
+        p = p.parent()?.to_path_buf();
+    }
+    let p = p.canonicalize().ok()?;
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    disks
+        .list()
+        .iter()
+        .filter(|d| p.starts_with(d.mount_point()))
+        .max_by_key(|d| d.mount_point().as_os_str().len())
+        .map(|d| d.available_space())
+}
+
 /// Laedt alle Eintraege. Bereits vorhandene und korrekte Dateien werden
 /// uebersprungen, ohne dass eine Anfrage entsteht.
 pub async fn fetch_all(
@@ -75,6 +109,15 @@ pub async fn fetch_all(
             "{} fehlt und lässt sich nicht herunterladen -- Loader bitte neu installieren",
             fehlt.target.display()
         )));
+    }
+
+    // Vorher pruefen, ob der Platz reicht -- sonst bricht der Download
+    // bei voller Platte mittendrin ab und hinterlaesst eine halbe Instanz.
+    let needed: u64 = pending.iter().map(|i| i.size).sum();
+    if let Some(ziel) = pending.first().map(|i| i.target.clone()) {
+        if let Some(free) = free_space(&ziel) {
+            check_space(needed, free)?;
+        }
     }
 
     let total = pending.len() as u64;
@@ -262,6 +305,20 @@ pub fn file_sha1(path: &std::path::Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speicherplatz_mit_puffer() {
+        assert!(check_space(0, 0).is_ok(), "nichts zu laden, nichts zu pruefen");
+        assert!(check_space(100 * 1024 * 1024, 1024 * 1024 * 1024).is_ok());
+        let e = check_space(500 * 1024 * 1024, 600 * 1024 * 1024).unwrap_err().to_string();
+        assert!(e.contains("800 MB") && e.contains("600 MB"), "{e}");
+    }
+
+    #[test]
+    fn freier_platz_auch_fuer_noch_fehlende_ordner() {
+        let p = std::env::temp_dir().join("buildmc-gibt-es-nicht/a/b/c.jar");
+        assert!(free_space(&p).is_some_and(|f| f > 0));
+    }
 
     #[test]
     fn vorhandene_datei_mit_falscher_groesse_gilt_als_fehlend() {

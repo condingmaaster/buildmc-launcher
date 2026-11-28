@@ -261,6 +261,8 @@ export function DeviceCode({ start, onDone, onCancel }: {
 function Game() {
   const config = useApp((s) => s.config)!;
   const patch = useApp((s) => s.patchConfig);
+  const [discord, setDiscord] = useState(false);
+  useEffect(() => { void api.system.discordAvailable().then(setDiscord).catch(() => setDiscord(false)); }, []);
 
   return (
     <section className="pane pane--form">
@@ -291,8 +293,11 @@ function Game() {
            set={(v) => void patch({ close_on_launch: v })} />
       <Row label="Hohe Prozesspriorität" on={config.high_process_priority}
            set={(v) => void patch({ high_process_priority: v })} />
-      <Row label="Discord-Anwesenheit anzeigen" on={config.discord_rpc}
-           set={(v) => void patch({ discord_rpc: v })} />
+      {discord && (
+        <Row label="Discord-Anwesenheit anzeigen"
+             hint="Zeigt in Discord, welche Version du spielst und seit wann. Braucht ein laufendes Discord."
+             on={config.discord_rpc} set={(v) => void patch({ discord_rpc: v })} />
+      )}
     </section>
   );
 }
