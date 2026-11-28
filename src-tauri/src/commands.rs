@@ -780,6 +780,21 @@ pub async fn delete_world(instance_id: String, folder: String) -> Result<crate::
     blocking(move || crate::world::delete(&instance_id, &folder)).await
 }
 
+#[tauri::command]
+pub async fn list_screenshots(instance_id: String) -> Result<Vec<crate::screenshot::Screenshot>> {
+    blocking(move || crate::screenshot::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn screenshot_preview(instance_id: String, file: String) -> Result<String> {
+    blocking(move || crate::screenshot::preview(&instance_id, &file)).await
+}
+
+#[tauri::command]
+pub async fn delete_screenshot(instance_id: String, file: String) -> Result<()> {
+    blocking(move || crate::screenshot::delete(&instance_id, &file)).await
+}
+
 /* ---- Laufzeit ------------------------------------------------------------ */
 
 #[tauri::command]

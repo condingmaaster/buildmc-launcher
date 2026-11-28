@@ -278,6 +278,13 @@ export interface World {
   valid: boolean;
 }
 
+export interface Screenshot {
+  file: string;
+  size_bytes: number;
+  /** Unix-Sekunden der Aufnahme, 0 = unbekannt. */
+  modified: number;
+}
+
 export interface WorldBackup {
   file: string;
   world: string;

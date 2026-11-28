@@ -9,6 +9,7 @@
 
 import { call, on } from "./bridge";
 import type {
+  Screenshot,
   Account, AiLogEvent, AiModel, AiStatus, AssistantSession, BedrockInstance, BedrockStatus,
   BedrockVersion, ConflictExplanation, Config,
   CrashDiagnosis, DeviceLoginPoll,
@@ -74,6 +75,12 @@ export const snapshots = {
 };
 
 /* ---- Welten ---------------------------------------------------------- */
+export const screenshots = {
+  list:    (instanceId: string) => call<Screenshot[]>("list_screenshots", { instanceId }),
+  preview: (instanceId: string, file: string) => call<string>("screenshot_preview", { instanceId, file }),
+  remove:  (instanceId: string, file: string) => call<void>("delete_screenshot", { instanceId, file }),
+};
+
 export const worlds = {
   list:          (instanceId: string) => call<World[]>("list_instance_worlds", { instanceId }),
   backup:        (instanceId: string, folder: string) => call<WorldBackup>("backup_world", { instanceId, folder }),

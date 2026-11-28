@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, Snapshot, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, Screenshot, Snapshot, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -76,6 +76,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "diagnose",       label: "Diagnose", icon: "warn" },
             { value: "leistung",       label: "Leistung", icon: "chip" },
             { value: "welten",         label: "Welten", icon: "folder" },
+            { value: "screenshots",   label: "Screenshots", icon: "camera" },
             { value: "sicherungen",    label: "Sicherungen", icon: "camera" },
             { value: "einstellungen",  label: "Einstellungen", icon: "gear" },
           ]}
@@ -88,6 +89,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "diagnose"      && <Diagnose id={id} />}
         {tab === "leistung"      && <Performance id={id} running={running} />}
         {tab === "welten"        && <Worlds id={id} running={running} notify={notify} />}
+        {tab === "screenshots"   && <Screenshots id={id} notify={notify} />}
         {tab === "sicherungen"   && <Snapshots id={id} notify={notify} />}
         {tab === "einstellungen" && <InstanceSettings id={id} />}
       </div>
@@ -419,6 +421,92 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
             ))}
           </ul>
         </>
+      )}
+    </section>
+  );
+}
+
+/* ---- Screenshots ------------------------------------------------------- */
+
+const SHOT_PAGE = 24;
+
+function Shot({ id, shot, onOpen }: { id: string; shot: Screenshot; onOpen: (s: Screenshot, src: string | null) => void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setSrc(null);
+    setFailed(false);
+    api.screenshots.preview(id, shot.file)
+      .then((d) => { if (alive) setSrc(d); })
+      .catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [id, shot.file]);
+  return (
+    <button className="shot" onClick={() => onOpen(shot, src)} aria-label={`Screenshot ${shot.file} ansehen`}>
+      {src ? <img src={src} alt={shot.file} loading="lazy" /> : <span className="shot__ph">{failed ? "Keine Vorschau" : "…"}</span>}
+      <span className="shot__name u-truncate">{shot.file}</span>
+    </button>
+  );
+}
+
+function Screenshots({ id, notify }: { id: string; notify: (t: any) => void }) {
+  const [list, setList] = useState<Screenshot[] | null>(null);
+  const [shown, setShown] = useState(SHOT_PAGE);
+  const [open, setOpen] = useState<{ shot: Screenshot; src: string | null } | null>(null);
+  const [confirmDel, setConfirmDel] = useState(false);
+
+  const load = () => { void api.screenshots.list(id).then(setList).catch(() => setList([])); };
+  useEffect(load, [id]);
+
+  async function remove(file: string) {
+    try {
+      await api.screenshots.remove(id, file);
+      notify({ kind: "ok", title: "Screenshot gelöscht" });
+      setOpen(null);
+    } catch (e) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
+    } finally {
+      setConfirmDel(false);
+      load();
+    }
+  }
+
+  return (
+    <section className="pane">
+      <div className="pane__bar">
+        <p className="pane__lead">Die Bilder, die du im Spiel mit F2 aufnimmst – neueste zuerst.</p>
+        <Button size="sm" icon="folder" onClick={() => void api.instances.openFolder(id)}>Ordner öffnen</Button>
+      </div>
+
+      {list && !list.length && (
+        <Empty icon="camera" title="Noch keine Screenshots" detail="Drück im Spiel F2, dann erscheint das Bild hier." />
+      )}
+
+      <div className="shots u-stagger">
+        {list?.slice(0, shown).map((s) => (
+          <Shot key={s.file} id={id} shot={s} onOpen={(shot, src) => { setConfirmDel(false); setOpen({ shot, src }); }} />
+        ))}
+      </div>
+      {list && list.length > shown && (
+        <Button onClick={() => setShown((n) => n + SHOT_PAGE)}>Mehr laden ({list.length - shown} weitere)</Button>
+      )}
+
+      {open && (
+        <div className="shotview" role="dialog" aria-label="Screenshot" onClick={() => setOpen(null)}>
+          <div className="shotview__box" onClick={(e) => e.stopPropagation()}>
+            {open.src && <img src={open.src} alt={open.shot.file} />}
+            <div className="shotview__bar">
+              <span className="mod__file u-truncate">{open.shot.file} · {bytes(open.shot.size_bytes)}</span>
+              {confirmDel ? (
+                <Button size="sm" tone="danger" icon="trash" onClick={() => void remove(open.shot.file)}>Wirklich löschen</Button>
+              ) : (
+                <Button size="sm" icon="trash" onClick={() => setConfirmDel(true)}>Löschen</Button>
+              )}
+              <Button size="sm" onClick={() => setOpen(null)}>Schließen</Button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

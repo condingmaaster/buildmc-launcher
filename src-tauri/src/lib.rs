@@ -29,6 +29,7 @@ pub mod server;
 pub mod snapshot;
 pub mod store;
 pub mod update;
+pub mod screenshot;
 pub mod world;
 
 pub use error::{Error, Result};
@@ -119,6 +120,9 @@ pub fn run() {
             commands::delete_world_backup,
             commands::duplicate_world,
             commands::delete_world,
+            commands::list_screenshots,
+            commands::screenshot_preview,
+            commands::delete_screenshot,
             // Laufzeit
             commands::get_telemetry,
             commands::list_crash_reports,

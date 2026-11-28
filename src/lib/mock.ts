@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, Screenshot, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -783,6 +783,16 @@ const handlers: Record<string, (a: any) => unknown> = {
     WORLD_BACKUPS.unshift(b);
     return b;
   },
+  list_screenshots: (): Screenshot[] => SHOTS.map((x) => ({ ...x })),
+  screenshot_preview: ({ file }: { file: string }): string => {
+    const hue = (file.length * 47) % 360;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="hsl(${hue},45%,38%)"/><rect y="120" width="320" height="60" fill="hsl(${hue},40%,24%)"/></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  },
+  delete_screenshot: ({ file }: { file: string }) => {
+    const i = SHOTS.findIndex((x) => x.file === file);
+    if (i >= 0) SHOTS.splice(i, 1);
+  },
   detect_foreign_launchers: () => [
     { launcher: "Prism Launcher", path: "~/.local/share/PrismLauncher", count: 4 },
   ],
@@ -796,6 +806,11 @@ const WORLDS: World[] = [
   { folder: "Neue_Welt",  size_bytes: 412_000_000, modified: 1_790_000_000, valid: true },
   { folder: "Hardcore_3", size_bytes: 96_000_000,  modified: 1_789_000_000, valid: true },
   { folder: "alter_Ordner", size_bytes: 1_200,     modified: 1_700_000_000, valid: false },
+];
+const SHOTS: Screenshot[] = [
+  { file: "2026-11-27_20.14.03.png", size_bytes: 2_400_000, modified: 1_795_900_000 },
+  { file: "2026-11-26_19.02.51.png", size_bytes: 2_100_000, modified: 1_795_800_000 },
+  { file: "2026-11-20_21.40.12.png", size_bytes: 2_600_000, modified: 1_795_200_000 },
 ];
 const WORLD_BACKUPS: WorldBackup[] = [
   { file: "Neue_Welt-1789500000.zip", world: "Neue_Welt", size_bytes: 180_000_000, created: 1_789_500_000 },
