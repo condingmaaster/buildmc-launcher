@@ -36,6 +36,7 @@ pub mod storage;
 pub mod notes;
 pub mod datapacks;
 pub mod worldstats;
+pub mod schematics;
 pub mod screenshot;
 pub mod world;
 
@@ -135,6 +136,8 @@ pub fn run() {
             commands::delete_pack_file,
             commands::list_data_packs,
             commands::list_world_stats,
+            commands::list_schematics,
+            commands::delete_schematic,
             commands::delete_data_pack,
             commands::list_config_files,
             commands::read_config_file,

@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, WorldStats, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "vorlagen" | "pakete" | "konfig" | "server" | "speicher" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -77,6 +77,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "leistung",       label: "Leistung", icon: "chip" },
             { value: "welten",         label: "Welten", icon: "folder" },
             { value: "statistik",     label: "Statistik", icon: "chip" },
+            { value: "vorlagen",      label: "Bauvorlagen", icon: "grid" },
             { value: "pakete",        label: "Pakete", icon: "grid" },
             { value: "konfig",         label: "Konfig", icon: "gear" },
             { value: "server",         label: "Server", icon: "server" },
@@ -96,6 +97,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "leistung"      && <Performance id={id} running={running} />}
         {tab === "welten"        && <Worlds id={id} running={running} notify={notify} />}
         {tab === "statistik"     && <Stats id={id} />}
+        {tab === "vorlagen"      && <Schematics id={id} running={running} notify={notify} />}
         {tab === "pakete"        && <Packs id={id} running={running} notify={notify} />}
         {tab === "konfig"        && <ConfigEditor id={id} running={running} notify={notify} />}
         {tab === "server"        && <ServerList id={id} running={running} notify={notify} />}
@@ -628,6 +630,65 @@ function Stats({ id }: { id: string }) {
             </div>
           </li>
         ))}
+      </ul>
+    </section>
+  );
+}
+
+/* ---- Bauvorlagen (Litematica / WorldEdit) ------------------------------ */
+
+function Schematics({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const [list, setList] = useState<Schematic[] | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const load = () => {
+    void api.schematics.list(id).then(setList).catch(() => setList([]));
+  };
+  useEffect(load, [id]);
+
+  async function remove(s: Schematic) {
+    try {
+      await api.schematics.remove(id, s.source, s.file);
+      notify({ kind: "ok", title: "Bauvorlage gelöscht" });
+    } catch (e) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
+    } finally {
+      setConfirmDel(null);
+      load();
+    }
+  }
+
+  return (
+    <section className="pane">
+      <p className="pane__lead">
+        Bauvorlagen von Litematica und WorldEdit (.litematic, .schem, .schematic, .nbt). Zum Bauen brauchst du die passende Mod.
+      </p>
+      {list === null && <p className="mod__file">Lade …</p>}
+      {list?.length === 0 && <p className="mod__file">Noch keine Bauvorlagen gefunden.</p>}
+      <ul className="snaps">
+        {list?.map((s) => {
+          const key = `${s.source}:${s.file}`;
+          return (
+            <li className="snap" key={key}>
+              <Icon name="grid" size={16} />
+              <div className="mod__id">
+                <span className="mod__name u-truncate">{s.file}</span>
+                <span className="mod__file">
+                  {s.source === "litematica" ? "Litematica" : "WorldEdit"} · {bytes(s.size_bytes)} · {ago(new Date(s.modified * 1000).toISOString())}
+                </span>
+              </div>
+              {confirmDel === key ? (
+                <Button size="sm" tone="danger" icon="trash" disabled={running} onClick={() => void remove(s)}>
+                  Wirklich löschen
+                </Button>
+              ) : (
+                <button className="mod__x" aria-label={`${s.file} löschen`} disabled={running}
+                        onClick={() => setConfirmDel(key)}>
+                  <Icon name="trash" size={15} />
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

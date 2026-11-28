@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -820,6 +820,11 @@ const handlers: Record<string, (a: any) => unknown> = {
     const i = PACKS.findIndex((p) => p.kind === kind && p.file === file);
     if (i >= 0) PACKS.splice(i, 1);
   },
+  list_schematics: (): Schematic[] => SCHEMATICS.map((s) => ({ ...s })),
+  delete_schematic: ({ source, file }: { source: string; file: string }) => {
+    const i = SCHEMATICS.findIndex((s) => s.source === source && s.file === file);
+    if (i >= 0) SCHEMATICS.splice(i, 1);
+  },
   list_world_stats: (): WorldStats[] => WORLD_STATS.map((w) => ({ ...w })),
   list_data_packs: (): DataPack[] => DATAPACKS.map((d) => ({ ...d })),
   delete_data_pack: ({ world, file }: { world: string; file: string }) => {
@@ -912,6 +917,11 @@ const PACKS: PackFile[] = [
   { file: "Faithful 64x.zip", kind: "resource", size_bytes: 48_000_000, modified: 1_795_000_000, active: true },
   { file: "Fresh Animations.zip", kind: "resource", size_bytes: 9_000_000, modified: 1_794_000_000, active: false },
   { file: "BSL Shaders.zip", kind: "shader", size_bytes: 1_200_000, modified: 1_795_500_000, active: true },
+];
+const SCHEMATICS: Schematic[] = [
+  { source: "litematica", file: "Schloss.litematic", size_bytes: 480_000, modified: 1_795_000_000 },
+  { source: "litematica", file: "Bauernhof.litematic", size_bytes: 92_000, modified: 1_794_000_000 },
+  { source: "worldedit", file: "Turm.schem", size_bytes: 14_300, modified: 1_793_000_000 },
 ];
 const WORLD_STATS: WorldStats[] = [
   { world: "Neue_Welt", players: 1, play_seconds: 93_600, distance_m: 41_250, deaths: 12, mob_kills: 388, jumps: 5_120,

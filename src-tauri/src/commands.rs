@@ -808,6 +808,16 @@ pub async fn list_world_stats(instance_id: String) -> Result<Vec<crate::worldsta
 }
 
 #[tauri::command]
+pub async fn list_schematics(instance_id: String) -> Result<Vec<crate::schematics::Schematic>> {
+    blocking(move || crate::schematics::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub async fn delete_schematic(instance_id: String, source: String, file: String) -> Result<()> {
+    blocking(move || crate::schematics::delete(&instance_id, &source, &file)).await
+}
+
+#[tauri::command]
 pub async fn list_data_packs(instance_id: String) -> Result<Vec<crate::datapacks::DataPack>> {
     blocking(move || crate::datapacks::list(&instance_id)).await
 }

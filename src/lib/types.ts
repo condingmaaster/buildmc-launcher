@@ -326,6 +326,13 @@ export interface DataPack {
   modified: number;
 }
 
+export interface Schematic {
+  source: "litematica" | "worldedit";
+  file: string;
+  size_bytes: number;
+  modified: number;
+}
+
 export interface CountEntry { id: string; count: number }
 
 export interface WorldStats {

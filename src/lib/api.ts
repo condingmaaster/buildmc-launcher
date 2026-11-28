@@ -9,7 +9,7 @@
 
 import { call, on } from "./bridge";
 import type {
-  ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Screenshot, StorageEntry,
+  ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry,
   Account, AiLogEvent, AiModel, AiStatus, AssistantSession, BedrockInstance, BedrockStatus,
   BedrockVersion, ConflictExplanation, Config,
   CrashDiagnosis, DeviceLoginPoll,
@@ -94,6 +94,12 @@ export const dataPacks = {
   list:   (instanceId: string) => call<DataPack[]>("list_data_packs", { instanceId }),
   remove: (instanceId: string, world: string, file: string) =>
             call<void>("delete_data_pack", { instanceId, world, file }),
+};
+
+export const schematics = {
+  list:   (instanceId: string) => call<Schematic[]>("list_schematics", { instanceId }),
+  remove: (instanceId: string, source: string, file: string) =>
+            call<void>("delete_schematic", { instanceId, source, file }),
 };
 
 export const worldStats = {
