@@ -64,6 +64,12 @@ pub fn icon(instance_id: &str, folder: &str) -> Result<Option<String>> {
     Ok(Some(format!("data:image/png;base64,{}", crate::screenshot::base64(&data))))
 }
 
+fn uniq() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static Z: AtomicU64 = AtomicU64::new(0);
+    Z.fetch_add(1, Ordering::Relaxed)
+}
+
 fn dir_stats(dir: &Path) -> (u64, u64) {
     let mut size = 0u64;
     let mut newest = 0u64;
@@ -163,7 +169,7 @@ pub fn backup(instance_id: &str, folder: &str) -> Result<WorldBackup> {
         }
         n += 1;
     };
-    let part = dir.join(format!("{file}.part"));
+    let part = crate::store::tmp_name(&dir.join(&file));
 
     let result = (|| -> Result<()> {
         let f = std::fs::File::create(&part)?;
@@ -227,7 +233,7 @@ pub fn restore(instance_id: &str, file: &str) -> Result<()> {
     }
     let saves = saves_dir(instance_id)?;
     paths::ensure_dir(&saves)?;
-    let staging = saves.join(format!(".restore-{}", stamp()));
+    let staging = saves.join(format!(".restore-{}-{}", stamp(), uniq()));
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
 
@@ -391,7 +397,7 @@ pub fn import_zip(instance_id: &str, source: &str) -> Result<String> {
         name = format!("{base} ({n})");
         n += 1;
     }
-    let staging = saves.join(format!(".restore-import-{}", stamp()));
+    let staging = saves.join(format!(".restore-import-{}-{}", stamp(), uniq()));
     let _ = std::fs::remove_dir_all(&staging);
     let extract = (|| -> Result<()> {
         std::fs::create_dir_all(&staging)?;

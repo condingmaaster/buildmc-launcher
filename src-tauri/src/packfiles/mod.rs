@@ -163,7 +163,7 @@ pub fn add(instance_id: &str, kind: &str, source: &str) -> Result<String> {
         ziel = format!("{stem} ({n}).zip");
         n += 1;
     }
-    let teil = dir.join(format!(".{ziel}.part"));
+    let teil = crate::store::tmp_name(&dir.join(format!(".{ziel}")));
     let res = std::fs::copy(src, &teil).and_then(|_| std::fs::rename(&teil, dir.join(&ziel)));
     if let Err(e) = res {
         let _ = std::fs::remove_file(&teil);
