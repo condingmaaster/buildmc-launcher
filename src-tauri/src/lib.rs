@@ -29,6 +29,7 @@ pub mod server;
 pub mod snapshot;
 pub mod store;
 pub mod update;
+pub mod packfiles;
 pub mod screenshot;
 pub mod world;
 
@@ -120,6 +121,8 @@ pub fn run() {
             commands::delete_world_backup,
             commands::duplicate_world,
             commands::delete_world,
+            commands::list_pack_files,
+            commands::delete_pack_file,
             commands::list_screenshots,
             commands::screenshot_preview,
             commands::delete_screenshot,

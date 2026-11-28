@@ -781,6 +781,17 @@ pub async fn delete_world(instance_id: String, folder: String) -> Result<crate::
 }
 
 #[tauri::command]
+pub async fn list_pack_files(instance_id: String, kind: String) -> Result<Vec<crate::packfiles::PackFile>> {
+    blocking(move || crate::packfiles::list(&instance_id, &kind)).await
+}
+
+#[tauri::command]
+pub async fn delete_pack_file(instance_id: String, kind: String, file: String) -> Result<()> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::packfiles::delete(&instance_id, &kind, &file)).await
+}
+
+#[tauri::command]
 pub async fn list_screenshots(instance_id: String) -> Result<Vec<crate::screenshot::Screenshot>> {
     blocking(move || crate::screenshot::list(&instance_id)).await
 }

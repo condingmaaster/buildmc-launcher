@@ -9,7 +9,7 @@
 
 import type {
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, Screenshot, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, PackFile, Screenshot, RunningInstance, SavedServer, SearchResult, Snapshot,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -783,6 +783,11 @@ const handlers: Record<string, (a: any) => unknown> = {
     WORLD_BACKUPS.unshift(b);
     return b;
   },
+  list_pack_files: ({ kind }: { kind: string }): PackFile[] => PACKS.filter((p) => p.kind === kind).map((p) => ({ ...p })),
+  delete_pack_file: ({ kind, file }: { kind: string; file: string }) => {
+    const i = PACKS.findIndex((p) => p.kind === kind && p.file === file);
+    if (i >= 0) PACKS.splice(i, 1);
+  },
   list_screenshots: (): Screenshot[] => SHOTS.map((x) => ({ ...x })),
   screenshot_preview: ({ file }: { file: string }): string => {
     const hue = (file.length * 47) % 360;
@@ -806,6 +811,11 @@ const WORLDS: World[] = [
   { folder: "Neue_Welt",  size_bytes: 412_000_000, modified: 1_790_000_000, valid: true },
   { folder: "Hardcore_3", size_bytes: 96_000_000,  modified: 1_789_000_000, valid: true },
   { folder: "alter_Ordner", size_bytes: 1_200,     modified: 1_700_000_000, valid: false },
+];
+const PACKS: PackFile[] = [
+  { file: "Faithful 64x.zip", kind: "resource", size_bytes: 48_000_000, modified: 1_795_000_000, active: true },
+  { file: "Fresh Animations.zip", kind: "resource", size_bytes: 9_000_000, modified: 1_794_000_000, active: false },
+  { file: "BSL Shaders.zip", kind: "shader", size_bytes: 1_200_000, modified: 1_795_500_000, active: true },
 ];
 const SHOTS: Screenshot[] = [
   { file: "2026-11-27_20.14.03.png", size_bytes: 2_400_000, modified: 1_795_900_000 },

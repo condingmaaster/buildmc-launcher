@@ -278,6 +278,15 @@ export interface World {
   valid: boolean;
 }
 
+export interface PackFile {
+  file: string;
+  kind: "resource" | "shader";
+  size_bytes: number;
+  modified: number;
+  /** In options.txt / iris.properties aktiviert. */
+  active: boolean;
+}
+
 export interface Screenshot {
   file: string;
   size_bytes: number;

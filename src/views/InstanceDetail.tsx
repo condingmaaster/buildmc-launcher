@@ -6,10 +6,10 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Meter, Segmented, Stat, Switch } from "../components/ui";
 import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
-import type { CrashDiagnosis, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, Screenshot, Snapshot, Telemetry, World, WorldBackup } from "../lib/types";
+import type { CrashDiagnosis, CrashReport, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, Snapshot, Telemetry, World, WorldBackup } from "../lib/types";
 import "./instance.css";
 
-type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "screenshots" | "sicherungen" | "einstellungen";
+type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "pakete" | "screenshots" | "sicherungen" | "einstellungen";
 
 export function InstanceDetail({ id }: { id: string }) {
   const inst = useApp((s) => s.instances.find((i) => i.id === id));
@@ -76,6 +76,7 @@ export function InstanceDetail({ id }: { id: string }) {
             { value: "diagnose",       label: "Diagnose", icon: "warn" },
             { value: "leistung",       label: "Leistung", icon: "chip" },
             { value: "welten",         label: "Welten", icon: "folder" },
+            { value: "pakete",        label: "Pakete", icon: "grid" },
             { value: "screenshots",   label: "Screenshots", icon: "camera" },
             { value: "sicherungen",    label: "Sicherungen", icon: "camera" },
             { value: "einstellungen",  label: "Einstellungen", icon: "gear" },
@@ -89,6 +90,7 @@ export function InstanceDetail({ id }: { id: string }) {
         {tab === "diagnose"      && <Diagnose id={id} />}
         {tab === "leistung"      && <Performance id={id} running={running} />}
         {tab === "welten"        && <Worlds id={id} running={running} notify={notify} />}
+        {tab === "pakete"        && <Packs id={id} running={running} notify={notify} />}
         {tab === "screenshots"   && <Screenshots id={id} notify={notify} />}
         {tab === "sicherungen"   && <Snapshots id={id} notify={notify} />}
         {tab === "einstellungen" && <InstanceSettings id={id} />}
@@ -422,6 +424,77 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
           </ul>
         </>
       )}
+    </section>
+  );
+}
+
+/* ---- Ressourcen- und Shaderpakete ------------------------------------- */
+
+function Packs({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const [lists, setLists] = useState<{ resource: PackFile[]; shader: PackFile[] } | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+
+  const load = () => {
+    void Promise.all([api.packFiles.list(id, "resource"), api.packFiles.list(id, "shader")])
+      .then(([resource, shader]) => setLists({ resource, shader }))
+      .catch(() => setLists({ resource: [], shader: [] }));
+  };
+  useEffect(load, [id]);
+
+  async function remove(p: PackFile) {
+    try {
+      await api.packFiles.remove(id, p.kind, p.file);
+      notify({ kind: "ok", title: "Paket gelöscht" });
+    } catch (e) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
+    } finally {
+      setConfirmDel(null);
+      load();
+    }
+  }
+
+  const section = (title: string, items: PackFile[], empty: string) => (
+    <>
+      <p className="pane__lead">{title}</p>
+      {!items.length && <p className="mod__file">{empty}</p>}
+      <ul className="snaps">
+        {items.map((p) => {
+          const key = `${p.kind}:${p.file}`;
+          return (
+            <li className="snap" key={key}>
+              <Icon name="grid" size={16} />
+              <div className="mod__id">
+                <span className="mod__name u-truncate">{p.file}</span>
+                <span className="mod__file">{bytes(p.size_bytes)}{p.active ? " · aktiv" : ""}</span>
+              </div>
+              {confirmDel === key ? (
+                <Button size="sm" tone="danger" icon="trash" disabled={running} onClick={() => void remove(p)}>
+                  Wirklich löschen
+                </Button>
+              ) : (
+                <button className="mod__x" aria-label={`${p.file} löschen`} disabled={running}
+                        onClick={() => setConfirmDel(key)}>
+                  <Icon name="trash" size={15} />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+
+  return (
+    <section className="pane">
+      <div className="pane__bar">
+        <p className="pane__lead">
+          Ressourcenpakete und Shader dieser Instanz. Neue findest du unter „Entdecken“; aktiviert werden sie im Spiel.
+        </p>
+        <Button size="sm" icon="folder" onClick={() => void api.instances.openFolder(id)}>Ordner öffnen</Button>
+      </div>
+      {running && <p className="pane__lead">Die Instanz läuft – Löschen ist gesperrt.</p>}
+      {lists && section("Ressourcenpakete", lists.resource, "Keine Ressourcenpakete installiert.")}
+      {lists && section("Shader", lists.shader, "Keine Shaderpakete installiert.")}
     </section>
   );
 }
