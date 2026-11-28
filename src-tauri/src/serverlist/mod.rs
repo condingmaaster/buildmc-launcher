@@ -274,15 +274,28 @@ fn set_field(c: &mut Vec<(String, Nbt)>, key: &str, v: Nbt) {
     }
 }
 
+/// Serialisiert load-modify-save (parallele Befehle verlieren sonst Eintraege).
+fn schreibsperre() -> std::sync::MutexGuard<'static, ()> {
+    static L: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    L.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn save(instance_id: &str, name: &str, root: Vec<(String, Nbt)>) -> Result<()> {
     let p = file_path(instance_id)?;
     if let Some(d) = p.parent() { paths::ensure_dir(d)?; }
-    let tmp = p.with_extension(format!("dat.{}.part", std::process::id()));
+    let tmp = crate::store::tmp_name(&p);
     std::fs::write(&tmp, encode(name, root))?;
     if p.is_file() {
-        let _ = std::fs::copy(&p, p.with_extension("dat_old"));
+        // Ohne Vorfassung nicht ersetzen (sonst waere die letzte gute Liste weg).
+        if let Err(e) = std::fs::copy(&p, p.with_extension("dat_old")) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e.into());
+        }
     }
-    std::fs::rename(&tmp, &p)?;
+    if let Err(e) = std::fs::rename(&tmp, &p) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
     Ok(())
 }
 
@@ -301,6 +314,7 @@ pub fn list(instance_id: &str) -> Result<Vec<InstServer>> {
 }
 
 pub fn add(instance_id: &str, name: &str, ip: &str) -> Result<()> {
+    let _sperre = schreibsperre();
     let (name, ip) = clean(name, ip)?;
     let (rn, mut root) = load(instance_id)?;
     let list = entries(&mut root);
@@ -315,6 +329,7 @@ pub fn add(instance_id: &str, name: &str, ip: &str) -> Result<()> {
 }
 
 pub fn update(instance_id: &str, index: usize, name: &str, ip: &str) -> Result<()> {
+    let _sperre = schreibsperre();
     let (name, ip) = clean(name, ip)?;
     let (rn, mut root) = load(instance_id)?;
     let list = entries(&mut root);
@@ -330,6 +345,7 @@ pub fn update(instance_id: &str, index: usize, name: &str, ip: &str) -> Result<(
 }
 
 pub fn remove(instance_id: &str, index: usize) -> Result<()> {
+    let _sperre = schreibsperre();
     let (rn, mut root) = load(instance_id)?;
     let list = entries(&mut root);
     if index >= list.len() { return Err(Error::not_found("Diesen Eintrag gibt es nicht")); }
@@ -339,6 +355,7 @@ pub fn remove(instance_id: &str, index: usize) -> Result<()> {
 
 /// Verschiebt einen Eintrag um eine Stelle (`up` = nach oben).
 pub fn shift(instance_id: &str, index: usize, up: bool) -> Result<()> {
+    let _sperre = schreibsperre();
     let (rn, mut root) = load(instance_id)?;
     let list = entries(&mut root);
     let to = if up { index.checked_sub(1) } else { index.checked_add(1) };
