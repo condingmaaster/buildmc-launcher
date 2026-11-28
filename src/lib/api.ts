@@ -27,6 +27,8 @@ export const system = {
   openExternal: (url: string) => call<void>("open_external", { url }),
   /** Ob diese Ausgabe die Discord-Anwesenheit kann. */
   discordAvailable: () => call<boolean>("discord_available"),
+  /** Ob "Mit dem System starten" geht (nicht in der Store-Fassung). */
+  autostartAvailable: () => call<boolean>("autostart_available"),
 };
 
 /* ---- Konten ---------------------------------------------------------- */
@@ -256,6 +258,9 @@ export const mods = {
   installed:(instanceId: string) => call<InstalledMod[]>("list_instance_mods", { instanceId }), // 0.1.3
   remove:   (instanceId: string, modFilename: string) =>
               call<void>("remove_mod", { instanceId, modFilename }),                   // 0.1.3
+  groups:   (instanceId: string) => call<Record<string, string>>("list_mod_groups", { instanceId }),
+  setGroup: (instanceId: string, key: string, group: string) =>
+    call<Record<string, string>>("set_mod_group", { instanceId, key, group }),
   toggle:   (instanceId: string, modFilename: string) =>
               call<void>("toggle_mod", { instanceId, modFilename }),                   // 0.1.3
   addLocal: (instanceId: string, sourcePath: string) =>

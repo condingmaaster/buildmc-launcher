@@ -7,6 +7,7 @@ pub mod listing;
 pub mod meta;
 pub mod plan;
 pub mod profiles;
+pub mod tags;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

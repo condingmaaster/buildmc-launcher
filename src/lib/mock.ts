@@ -68,6 +68,7 @@ const ACCOUNTS: Account[] = [
 
 /* Versions-Wecker, nur im Speicher. */
 const WATCHES: Watch[] = [];
+const MOD_GROUPS: Record<string, string> = {};
 
 const SERVERS: SavedServer[] = [
   { id: "s1", name: "BuildMC Hauptserver", address: "play.buildmc.io", favorite: true,
@@ -271,7 +272,7 @@ const CONFIG: Config = {
   theme: "dark", accent_color: "#7c5cff", background_shade: 8,
   min_ram: 2048, max_ram: 6144, java_path: "", use_zgc: true,
   concurrent_downloads: 8, verify_sha1: true, close_on_launch: false,
-  auto_update: true, skipped_update_version: null, discord_rpc: true,
+  auto_update: true, skipped_update_version: null, discord_rpc: true, background_mode: false, start_with_system: false, desktop_notifications: true,
   performance_mode: false, high_process_priority: false,
   easter_eggs_enabled: true, easter_egg_frequency: 3,
   ai_reasoning: true, ai_tools: true,
@@ -497,6 +498,12 @@ const handlers: Record<string, (a: any) => unknown> = {
   list_servers: () => SERVERS,
   get_system_memory: () => 32 * 1024,
   discord_available: () => true,
+  autostart_available: () => true,
+  list_mod_groups: () => ({ ...MOD_GROUPS }),
+  set_mod_group: ({ key, group }: { key: string; group: string }) => {
+    if (group.trim()) MOD_GROUPS[key] = group.trim(); else delete MOD_GROUPS[key];
+    return { ...MOD_GROUPS };
+  },
   blocked_files: () => [
     { title: "OptiFine", filename: "OptiFine_1.20.1_HD_U_I6.jar", sha1: null, size: 0,
       page_url: "https://www.curseforge.com/minecraft/mc-mods/optifine/download/1" },

@@ -57,6 +57,13 @@ export function duration(seconds: number): string {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
+/** Welche Mod-Dateien eine Instanz braucht: BuildMC startet mit Fabric.
+ *  Ueberall nutzen, wo der Loader einer Instanz mit Portalangaben
+ *  verglichen wird -- "buildmc" kennt kein Portal. */
+export function modLoader(loader: string): string {
+  return loader === "buildmc" ? "fabric" : loader;
+}
+
 export const LOADER_LABEL: Record<string, string> = {
   vanilla: "Vanilla", buildmc: "BuildMC", fabric: "Fabric",
   forge: "Forge", neoforge: "NeoForge", quilt: "Quilt",

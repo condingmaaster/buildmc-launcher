@@ -4,7 +4,7 @@ import { useApp } from "../lib/store";
 import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Segmented } from "../components/ui";
-import { ago, compact } from "../lib/format";
+import { LOADER_LABEL, ago, compact, modLoader } from "../lib/format";
 import type { AiStatus, Instance, ModVersion, ProjectType, SearchIntent, SearchResult } from "../lib/types";
 import { DiscoverHome } from "./discover/DiscoverHome";
 import { ProjectBody } from "./discover/ProjectBody";
@@ -43,10 +43,12 @@ const SCOPES: { value: Scope; label: string }[] = [
 
 /* Passt ein Treffer zur Instanz? Nur fuer den Hinweis im Modus "Alle" --
    ein leeres Feld vom Portal zaehlt als "unbekannt", nicht als "passt nicht". */
-function fits(r: SearchResult, mc: string, loader: string): boolean {
-  if (r.game_versions.length && !r.game_versions.includes(mc)) return false;
-  if (r.project_type === "shader" || r.project_type === "resourcepack" || r.project_type === "datapack") return true;
-  return !r.loaders.length || r.loaders.includes(loader as SearchResult["loaders"][number]);
+function unfitReason(r: SearchResult, mc: string, loader: string): string | null {
+  if (r.game_versions.length && !r.game_versions.includes(mc)) return `nicht für ${mc}`;
+  if (r.project_type === "shader" || r.project_type === "resourcepack" || r.project_type === "datapack") return null;
+  const l = modLoader(loader);
+  return !r.loaders.length || r.loaders.includes(l as SearchResult["loaders"][number])
+    ? null : `nicht für ${LOADER_LABEL[l] ?? l}`;
 }
 
 export function Browse({ target: start }: { target?: string } = {}) {
@@ -250,7 +252,7 @@ export function Browse({ target: start }: { target?: string } = {}) {
     await api.discover.watch({
       provider: r.provider, project_id: r.project_id, title: r.title, icon_url: r.icon_url,
       instance_id: z.id, mc_version: z.mc_version,
-      loader: r.project_type === "shader" ? "iris" : z.loader === "buildmc" ? "fabric" : z.loader,
+      loader: r.project_type === "shader" ? "iris" : modLoader(z.loader),
       ready_version: null,
     });
     setTrialsVersion((v) => v + 1);
@@ -279,7 +281,7 @@ export function Browse({ target: start }: { target?: string } = {}) {
   function card(r: SearchResult, reason?: string) {
     const installed = installedIds.has(r.project_id) && type !== "modpack";
     const queued = queue.some((x) => x.project_id === r.project_id);
-    const unfit = type !== "modpack" && inst && !fits(r, inst.mc_version, inst.loader);
+    const unfit = type !== "modpack" && inst ? unfitReason(r, inst.mc_version, inst.loader) : null;
     return (
       <article className={`card${installed ? " is-installed" : ""}${queued ? " is-queued" : ""}`}
                key={`${r.provider}-${r.project_id}`}>
@@ -303,9 +305,7 @@ export function Browse({ target: start }: { target?: string } = {}) {
           {r.server_side === "required" && <Badge>serverseitig</Badge>}
           {installed && <Badge tone="ok">installiert</Badge>}
           {alle && unfit && (
-            <Badge tone="warn" title={`Laut Portal nicht für ${inst?.name}`}>
-              nicht für {inst?.mc_version}
-            </Badge>
+            <Badge tone="warn" title={`Laut Portal nicht für ${inst?.name}`}>{unfit}</Badge>
           )}
         </div>
 

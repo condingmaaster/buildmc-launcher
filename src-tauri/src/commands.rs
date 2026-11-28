@@ -24,7 +24,19 @@ pub fn get_config() -> Config {
 }
 
 #[tauri::command]
-pub fn save_config(mut config: Config) -> Result<()> {
+pub fn save_config(app: AppHandle, config: Config) -> Result<()> {
+    save_config_inner(config)?;
+    crate::background::sync_tray(&app);
+    crate::background::sync_autostart(&app)
+}
+
+/// Ob "Mit dem System starten" hier geht (nicht in der Store-Fassung).
+#[tauri::command]
+pub fn autostart_available() -> bool {
+    !crate::update::is_store_build()
+}
+
+fn save_config_inner(mut config: Config) -> Result<()> {
     // Diese Felder setzen eigene Befehle (Sicherheit, Assistent). Die
     // Oberflaeche haelt dafuer einen alten Stand und wuerde sie sonst bei
     // jeder anderen Einstellung zuruecksetzen -- etwa den Schutzmodus von
@@ -525,6 +537,17 @@ pub fn remove_mod(instance_id: String, mod_filename: String) -> Result<()> {
 #[tauri::command]
 pub fn toggle_mod(instance_id: String, mod_filename: String) -> Result<String> {
     crate::mods::toggle(&instance_id, &mod_filename)
+}
+
+/// Eigene Mod-Gruppen einer Instanz (Schluessel -> Gruppe).
+#[tauri::command]
+pub fn list_mod_groups(instance_id: String) -> crate::mods::tags::Groups {
+    crate::mods::tags::load(&instance_id)
+}
+
+#[tauri::command]
+pub fn set_mod_group(instance_id: String, key: String, group: String) -> Result<crate::mods::tags::Groups> {
+    crate::mods::tags::set(&instance_id, &key, &group)
 }
 
 #[tauri::command]

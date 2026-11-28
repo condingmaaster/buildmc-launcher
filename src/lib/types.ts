@@ -425,6 +425,9 @@ export interface Config {
   auto_update: boolean;
   skipped_update_version: string | null;
   discord_rpc: boolean;
+  background_mode: boolean;
+  start_with_system: boolean;
+  desktop_notifications: boolean;
   performance_mode: boolean;
   high_process_priority: boolean;
   easter_eggs_enabled: boolean;

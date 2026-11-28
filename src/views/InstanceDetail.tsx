@@ -9,6 +9,7 @@ import { LOADER_LABEL, ago, bytes, num, playtime } from "../lib/format";
 import type { CrashDiagnosis, ModDiff, ModDiffEntry, ModProfile, ModProblem, InstServer, ConfigFile, CrashReport, DataPack, Instance, InstalledMod, Loader, LoaderVersion as LoaderVersionEntry, PackFile, Screenshot, LogFile, LogContent, WorldStats, Schematic, Snapshot, StorageEntry, Telemetry, World, WorldBackup, WorldInfo } from "../lib/types";
 import "./instance.css";
 import { BlockedFiles } from "./BlockedFiles";
+import { GroupBar, GroupTag, UNGROUPED, groupKey } from "./ModGroups";
 
 type Tab = "mods" | "konsole" | "diagnose" | "leistung" | "welten" | "statistik" | "vorlagen" | "pakete" | "konfig" | "server" | "speicher" | "protokolle" | "notizen" | "screenshots" | "sicherungen" | "einstellungen";
 
@@ -277,6 +278,41 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
   const [checking, setChecking] = useState(false);
   const [cmpOpen, setCmpOpen] = useState(false);
   const [profOpen, setProfOpen] = useState(false);
+  const [groups, setGroups] = useState<Record<string, string>>({});
+  const [group, setGroup] = useState<string | null>(null);
+  const [groupBusy, setGroupBusy] = useState(false);
+
+  useEffect(() => { void api.mods.groups(id).then(setGroups).catch(() => setGroups({})); }, [id]);
+
+  async function setModGroup(m: InstalledMod, name: string) {
+    try {
+      setGroups(await api.mods.setGroup(id, groupKey(m), name));
+    } catch (e) {
+      notify({ kind: "risk", title: "Gruppe ließ sich nicht setzen", detail: String(e) });
+    }
+  }
+
+  /** Schaltet alle Mods einer Gruppe auf denselben Stand. */
+  async function toggleGroup(name: string, on: boolean) {
+    if (!mods) return;
+    setGroupBusy(true);
+    let n = 0;
+    try {
+      for (const m of mods) {
+        if (groups[groupKey(m)] === name && m.enabled !== on) {
+          await api.mods.toggle(id, m.filename);
+          n += 1;
+        }
+      }
+      notify({ kind: "ok", title: `${name}: ${n} Mod${n === 1 ? "" : "s"} ${on ? "eingeschaltet" : "ausgeschaltet"}` });
+    } catch (e) {
+      notify({ kind: "risk", title: "Nicht alle Mods ließen sich umschalten", detail: String(e) });
+    } finally {
+      setGroupBusy(false);
+      setProblems(null);
+      load();
+    }
+  }
 
   async function runCheck() {
     setChecking(true);
@@ -319,9 +355,10 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
     </>;
   }
 
-  const shown = filter
-    ? mods.filter((m) => m.name.toLowerCase().includes(filter.toLowerCase()))
-    : mods;
+  const groupNames = [...new Set(Object.values(groups))].sort((a, b) => a.localeCompare(b));
+  const shown = mods
+    .filter((m) => !filter || m.name.toLowerCase().includes(filter.toLowerCase()))
+    .filter((m) => group === null || (groups[groupKey(m)] ?? UNGROUPED) === group);
   const outdated = mods.filter((m) => m.update_available);
 
   return (
@@ -347,6 +384,8 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
       </div>
 
       <BlockedFiles id={id} notify={notify} onAdded={load} />
+      <GroupBar mods={mods} groups={groups} active={group} setActive={setGroup}
+                onToggleGroup={(g, on) => void toggleGroup(g, on)} busy={groupBusy || running} />
       {profOpen && <ModProfiles id={id} running={running} notify={notify} onChanged={load} />}
       {cmpOpen && <ModCompare id={id} notify={notify} onChanged={load} />}
 
@@ -384,6 +423,7 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
             </div>
 
             <div className="mod__tags">
+              <GroupTag value={groups[groupKey(m)]} names={groupNames} onSet={(g) => void setModGroup(m, g)} />
               {m.update_available && (
                 <Badge tone="warn" title={`Neu: ${m.update_available}`}>
                   <Icon name="refresh" size={11} />{m.update_available}

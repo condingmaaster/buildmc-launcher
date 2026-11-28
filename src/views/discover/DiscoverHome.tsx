@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon";
 import { ProjectIcon } from "../../components/Avatar";
 import { Button, Meter } from "../../components/ui";
 import type { Instance, ProjectType, RadarReport, SearchResult, VersionEntry, Watch } from "../../lib/types";
+import { modLoader } from "../../lib/format";
 import { suggestions } from "./suggest";
 import { discardTrial, keepTrial, loadTrials, type Trial } from "./trials";
 
@@ -120,7 +121,7 @@ function Suggestions({ inst, installedIds, card }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const loader = inst.loader === "buildmc" ? "fabric" : inst.loader;
+  const loader = modLoader(inst.loader);
   const passend = (found ?? []).filter((r) =>
     (!r.loaders.length || r.loaders.includes(loader as never)) &&
     (!r.game_versions.length || r.game_versions.includes(inst.mc_version)));

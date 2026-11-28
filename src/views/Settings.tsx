@@ -262,7 +262,11 @@ function Game() {
   const config = useApp((s) => s.config)!;
   const patch = useApp((s) => s.patchConfig);
   const [discord, setDiscord] = useState(false);
-  useEffect(() => { void api.system.discordAvailable().then(setDiscord).catch(() => setDiscord(false)); }, []);
+  const [autostart, setAutostart] = useState(false);
+  useEffect(() => {
+    void api.system.discordAvailable().then(setDiscord).catch(() => setDiscord(false));
+    void api.system.autostartAvailable().then(setAutostart).catch(() => setAutostart(false));
+  }, []);
 
   return (
     <section className="pane pane--form">
@@ -297,6 +301,19 @@ function Game() {
         <Row label="Discord-Anwesenheit anzeigen"
              hint="Zeigt in Discord, welche Version du spielst und seit wann. Braucht ein laufendes Discord."
              on={config.discord_rpc} set={(v) => void patch({ discord_rpc: v })} />
+      )}
+
+      <h2 className="set__h">Hintergrund & Benachrichtigungen</h2>
+      <Row label="Systembenachrichtigungen"
+           hint="Meldet sich über Windows bzw. den Desktop, wenn ein Versions-Wecker auslöst oder ein Launcher-Update da ist – aber nur, wenn das Fenster gerade nicht im Blick ist."
+           on={config.desktop_notifications} set={(v) => void patch({ desktop_notifications: v })} />
+      <Row label="Beim Schließen im Infobereich weiterlaufen"
+           hint="Das Kreuz versteckt den Launcher nur; Wecker und Update-Prüfung laufen weiter. Beenden über das Symbol im Infobereich."
+           on={config.background_mode} set={(v) => void patch({ background_mode: v, ...(v ? {} : { start_with_system: false }) })} />
+      {autostart && config.background_mode && (
+        <Row label="Mit dem System starten"
+             hint="Startet unsichtbar im Infobereich, damit du Benachrichtigungen bekommst, ohne den Launcher zu öffnen."
+             on={config.start_with_system} set={(v) => void patch({ start_with_system: v })} />
       )}
     </section>
   );

@@ -40,6 +40,14 @@ pub struct Config {
     pub discord_rpc: bool,
     pub performance_mode: bool,
 
+    // --- Hintergrund ---
+    /// Fenster schliessen = in den Infobereich, Wecker und Updates laufen weiter.
+    pub background_mode: bool,
+    /// Mit dem System (versteckt) starten -- nur sinnvoll mit `background_mode`.
+    pub start_with_system: bool,
+    /// Systembenachrichtigungen fuer Versions-Wecker und Launcher-Updates.
+    pub desktop_notifications: bool,
+
     // --- Aktualisierung ---
     pub auto_update: bool,
     pub skipped_update_version: Option<String>,
@@ -131,6 +139,9 @@ impl Default for Config {
             high_process_priority: false,
             discord_rpc: true,
             performance_mode: false,
+            background_mode: false,
+            start_with_system: false,
+            desktop_notifications: true,
             auto_update: true,
             skipped_update_version: None,
             easter_eggs_enabled: true,

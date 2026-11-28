@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod assistant;
 pub mod auth;
+pub mod background;
 pub mod bedrock;
 pub mod bridge;
 pub mod commands;
@@ -59,6 +60,16 @@ pub fn run() {
             // Live-Werte senden, solange die Anwendung laeuft.
             bridge::start_telemetry(app.handle().clone());
             discord::start();
+            background::start(app.handle().clone());
+            background::sync_tray(app.handle());
+            let _ = background::sync_autostart(app.handle());
+            // Das Fenster ist anfangs unsichtbar (tauri.conf.json), damit ein
+            // Systemstart im Hintergrund nicht kurz aufblitzt.
+            let hidden = std::env::args().any(|a| a == background::HIDDEN_ARG)
+                && store::load_config().background_mode;
+            if !hidden {
+                background::show_window(app.handle());
+            }
             // Mitgelieferte Rust-Editionen (Horizon, BHH) liegen in den Anwendungs-Ressourcen.
             {
                 use tauri::Manager;
@@ -70,12 +81,27 @@ pub fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![background::HIDDEN_ARG]),
+        ))
+        // Im Hintergrundmodus schliesst das Kreuz nur das Fenster.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if store::load_config().background_mode {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             // Einstellungen
             commands::get_config,
             commands::save_config,
             commands::get_system_memory,
             commands::discord_available,
+            commands::autostart_available,
             commands::blocked_files,
             commands::collect_blocked_files,
             // Instanzen
@@ -220,6 +246,8 @@ pub fn run() {
             commands::install_shader_pack,
             commands::remove_mod,
             commands::toggle_mod,
+            commands::list_mod_groups,
+            commands::set_mod_group,
             commands::add_local_mod,
             commands::check_mod_updates,
             commands::update_all_mods,

@@ -19,7 +19,9 @@
         "minHeight": 620,
         "resizable": true,
         "decorations": true,
-        "theme": "Dark"
+        "theme": "Dark",
+        "label": "main",
+        "visible": false
       }
     ],
     "security": {
