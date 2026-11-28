@@ -159,6 +159,8 @@ export const worlds = {
   info:          (instanceId: string, folder: string) => call<WorldInfo>("world_info", { instanceId, folder }),
   icon:          (instanceId: string, folder: string) => call<string | null>("world_icon", { instanceId, folder }),
   backup:        (instanceId: string, folder: string) => call<WorldBackup>("backup_world", { instanceId, folder }),
+  /** Sichert alle Welten mit level.dat; Fehler einzelner Welten stoppen die übrigen nicht. */
+  backupAll:     (instanceId: string) => call<{ done: WorldBackup[]; failed: string[] }>("backup_all_worlds", { instanceId }),
   backups:       (instanceId: string) => call<WorldBackup[]>("list_world_backups", { instanceId }),
   restore:       (instanceId: string, file: string) => call<void>("restore_world_backup", { instanceId, file }),
   removeBackup:  (instanceId: string, file: string) => call<void>("delete_world_backup", { instanceId, file }),

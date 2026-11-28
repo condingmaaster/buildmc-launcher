@@ -626,6 +626,11 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
           Jede Welt lässt sich einzeln sichern, duplizieren und löschen. Vor dem Löschen und Wiederherstellen
           wird automatisch gesichert.
         </p>
+        <Button icon="folder" disabled={running || !list?.some((w) => w.valid)} busy={busy === "all"}
+                onClick={() => void act("all", async () => {
+                  const r = await api.worlds.backupAll(id);
+                  if (r.failed.length) throw new Error(`${r.done.length} gesichert, nicht gesichert: ${r.failed.join(", ")}`);
+                }, "Alle Welten gesichert")}>Alle sichern</Button>
         <Button icon="folder" disabled={running} busy={busy === "import"} onClick={() => void act("import", async () => {
           const path = await api.packFiles.pick();
           if (!path) return;

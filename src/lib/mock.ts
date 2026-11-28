@@ -775,6 +775,10 @@ const handlers: Record<string, (a: any) => unknown> = {
     WORLDS.push({ folder: name, size_bytes: 25_000_000, modified: Math.floor(Date.now() / 1000), valid: true });
     return name;
   },
+  backup_all_worlds: () => ({
+    done: WORLDS.filter((w) => w.valid).map((w) => ({ file: `${w.folder}-${Math.floor(Date.now() / 1000)}.zip`, world: w.folder, size_bytes: w.size_bytes, created: Math.floor(Date.now() / 1000) })),
+    failed: [] as string[],
+  }),
   list_world_backups: (): WorldBackup[] => WORLD_BACKUPS.map((b) => ({ ...b })),
   restore_world_backup: ({ file }: { file: string }) => {
     const b = WORLD_BACKUPS.find((x) => x.file === file);

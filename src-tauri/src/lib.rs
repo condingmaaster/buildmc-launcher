@@ -127,6 +127,7 @@ pub fn run() {
             commands::world_info,
             commands::world_icon,
             commands::backup_world,
+            commands::backup_all_worlds,
             commands::list_world_backups,
             commands::restore_world_backup,
             commands::delete_world_backup,

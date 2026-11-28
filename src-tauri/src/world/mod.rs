@@ -194,6 +194,26 @@ pub fn backup(instance_id: &str, folder: &str) -> Result<WorldBackup> {
     })
 }
 
+/// Ergebnis von `backup_all`: gesicherte Welten und die, bei denen es nicht klappte.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackupAll {
+    pub done: Vec<WorldBackup>,
+    pub failed: Vec<String>,
+}
+
+/// Sichert alle gueltigen Welten (mit level.dat) nacheinander. Ein Fehler bei einer
+/// Welt stoppt die anderen nicht; er wird in `failed` gemeldet.
+pub fn backup_all(instance_id: &str) -> Result<BackupAll> {
+    let mut out = BackupAll { done: Vec::new(), failed: Vec::new() };
+    for w in list(instance_id)?.into_iter().filter(|w| w.valid) {
+        match backup(instance_id, &w.folder) {
+            Ok(b) => out.done.push(b),
+            Err(_) => out.failed.push(w.folder),
+        }
+    }
+    Ok(out)
+}
+
 const AUTO_FILE: &str = "auto-welten.json";
 const MAX_AUTO: usize = 20;
 
@@ -601,6 +621,20 @@ mod tests {
     fn weg(id: &str) {
         let _ = std::fs::remove_dir_all(paths::instance_dir(id).unwrap());
         let _ = std::fs::remove_dir_all(paths::snapshots().unwrap().join(id));
+    }
+
+    #[test]
+    fn alle_sichern_nur_gueltige_welten() {
+        let id = temp("all");
+        paths::ensure_dir(&paths::instance_game_dir(&id).unwrap().join("saves").join("Zwei")).unwrap();
+        std::fs::write(world_path(&id, "Zwei").unwrap().join("level.dat"), b"x").unwrap();
+        let r = backup_all(&id).unwrap();
+        let mut namen: Vec<_> = r.done.iter().map(|b| b.world.clone()).collect();
+        namen.sort();
+        assert_eq!(namen, vec!["Welt", "Zwei"]);
+        assert!(r.failed.is_empty());
+        assert_eq!(list_backups(&id).unwrap().len(), 2);
+        weg(&id);
     }
 
     #[test]
