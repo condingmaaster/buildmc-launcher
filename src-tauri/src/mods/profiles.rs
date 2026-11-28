@@ -118,14 +118,22 @@ pub fn apply(instance_id: &str, name: &str) -> Result<ApplyResult> {
     let present: HashSet<String> = mods.iter().map(|m| base(&m.filename).to_string()).collect();
     let mut res = ApplyResult { enabled: 0, disabled: 0, missing: 0, unknown: 0 };
     res.missing = on.iter().chain(off.iter()).filter(|f| !present.contains(**f)).count();
+    // Bereits umgeschaltete Dateien (neuer Name), damit ein Fehler mitten drin alles zuruecksetzt.
+    let mut done: Vec<String> = Vec::new();
     for m in &mods {
         let b = base(&m.filename);
-        if on.contains(b) && !m.enabled {
-            super::toggle(instance_id, &m.filename)?;
-            res.enabled += 1;
-        } else if off.contains(b) && m.enabled {
-            super::toggle(instance_id, &m.filename)?;
-            res.disabled += 1;
+        let want_toggle = (on.contains(b) && !m.enabled) || (off.contains(b) && m.enabled);
+        if want_toggle {
+            match super::toggle(instance_id, &m.filename) {
+                Ok(new_name) => done.push(new_name),
+                Err(e) => {
+                    for n in done.iter().rev() {
+                        let _ = super::toggle(instance_id, n);
+                    }
+                    return Err(e);
+                }
+            }
+            if on.contains(b) { res.enabled += 1 } else { res.disabled += 1 }
         } else if !on.contains(b) && !off.contains(b) {
             res.unknown += 1;
         }
@@ -171,6 +179,23 @@ mod tests {
         assert_eq!(state(&id), vec![
             ("a.jar".to_string(), true), ("b.jar.disabled".to_string(), false), ("neu.jar".to_string(), true),
         ]);
+    }
+
+    #[test]
+    fn fehler_mitten_im_anwenden_setzt_zurueck() {
+        let id = temp("rb");
+        put(&id, "x.jar");
+        put(&id, "y.jar.disabled");
+        put(&id, "z.jar.disabled");
+        save_current(&id, "P").unwrap();
+        super::super::toggle(&id, "x.jar").unwrap();
+        super::super::toggle(&id, "y.jar.disabled").unwrap();
+        super::super::toggle(&id, "z.jar.disabled").unwrap();
+        // z liegt jetzt doppelt vor -> Umschalten von z.jar muss scheitern
+        put(&id, "z.jar.disabled");
+        let vorher = state(&id);
+        assert!(apply(&id, "P").is_err());
+        assert_eq!(state(&id), vorher);
     }
 
     #[test]
