@@ -129,6 +129,49 @@ pub fn delete(instance_id: &str, kind: &str, file: &str) -> Result<()> {
     Ok(())
 }
 
+const MAX_PAKET: u64 = 2 * 1024 * 1024 * 1024;
+
+/// Kopiert ein gewaehltes .zip als Ressourcen-/Shaderpaket in die Instanz. Bestehende
+/// Pakete werden nie ueberschrieben (Name bekommt " (2)" usw.); gibt den Zielnamen zurueck.
+pub fn add(instance_id: &str, kind: &str, source: &str) -> Result<String> {
+    let dir = paths::instance_game_dir(instance_id)?.join(folder(kind)?);
+    let src = std::path::Path::new(source);
+    let meta = std::fs::symlink_metadata(src).map_err(|_| Error::not_found("Die Datei gibt es nicht"))?;
+    if !meta.is_file() {
+        return Err(Error::other("Bitte eine .zip-Datei waehlen"));
+    }
+    if meta.len() > MAX_PAKET {
+        return Err(Error::other("Die Datei ist zu gross (hoechstens 2 GB)"));
+    }
+    let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if !name.to_ascii_lowercase().ends_with(".zip") || name.starts_with('.') || !paths::is_bare_name(&name) {
+        return Err(Error::other("Bitte eine .zip-Datei waehlen"));
+    }
+    let mut magic = [0u8; 2];
+    {
+        use std::io::Read;
+        let mut f = std::fs::File::open(src)?;
+        if f.read_exact(&mut magic).is_err() || &magic != b"PK" {
+            return Err(Error::other("Das ist keine gueltige Zip-Datei"));
+        }
+    }
+    paths::ensure_dir(&dir)?;
+    let stem = &name[..name.len() - 4];
+    let mut ziel = name.clone();
+    let mut n = 2;
+    while dir.join(&ziel).exists() || std::fs::symlink_metadata(dir.join(&ziel)).is_ok() {
+        ziel = format!("{stem} ({n}).zip");
+        n += 1;
+    }
+    let teil = dir.join(format!(".{ziel}.part"));
+    let res = std::fs::copy(src, &teil).and_then(|_| std::fs::rename(&teil, dir.join(&ziel)));
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&teil);
+        return Err(e.into());
+    }
+    Ok(ziel)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,5 +226,26 @@ mod tests {
         delete(&id, "shader", "BSL.zip").unwrap();
         assert!(!g.join("shaderpacks/BSL.zip").exists());
         assert!(delete(&id, "shader", "BSL.zip").is_err());
+    }
+
+    #[test]
+    fn hinzufuegen_kopiert_ohne_zu_ueberschreiben_und_prueft_zip() {
+        let id = temp("add");
+        let g = paths::instance_game_dir(&id).unwrap();
+        let q = g.join("quelle");
+        paths::ensure_dir(&q).unwrap();
+        std::fs::write(q.join("Faithful.zip"), b"PKxyz").unwrap();
+        std::fs::write(q.join("falsch.zip"), b"nix").unwrap();
+        std::fs::write(q.join("a.txt"), b"PK").unwrap();
+        let src = q.join("Faithful.zip").to_string_lossy().into_owned();
+        assert_eq!(add(&id, "resource", &src).unwrap(), "Faithful.zip");
+        assert_eq!(add(&id, "resource", &src).unwrap(), "Faithful (2).zip");
+        assert_eq!(std::fs::read(g.join("resourcepacks/Faithful.zip")).unwrap(), b"PKxyz");
+        assert!(add(&id, "resource", &q.join("falsch.zip").to_string_lossy()).is_err());
+        assert!(add(&id, "resource", &q.join("a.txt").to_string_lossy()).is_err());
+        assert!(add(&id, "resource", &q.to_string_lossy()).is_err());
+        assert!(add(&id, "unsinn", &src).is_err());
+        assert!(!std::fs::read_dir(g.join("resourcepacks")).unwrap().flatten()
+            .any(|e| e.file_name().to_string_lossy().ends_with(".part")));
     }
 }

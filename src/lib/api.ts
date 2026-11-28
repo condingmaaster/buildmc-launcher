@@ -93,6 +93,10 @@ export const packFiles = {
   list:   (instanceId: string, kind: "resource" | "shader") => call<PackFile[]>("list_pack_files", { instanceId, kind }),
   remove: (instanceId: string, kind: "resource" | "shader", file: string) =>
             call<void>("delete_pack_file", { instanceId, kind, file }),
+  /** Kopiert eine .zip als Paket in die Instanz; gibt den Zielnamen zurück. */
+  add:    (instanceId: string, kind: "resource" | "shader", source: string) =>
+            call<string>("add_pack_file", { instanceId, kind, source }),
+  pick:   () => call<string | null>("pick_pack_file"),
 };
 
 export const dataPacks = {

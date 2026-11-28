@@ -835,6 +835,19 @@ function Packs({ id, running, notify }: { id: string; running: boolean; notify: 
   }
   useEffect(load, [id]);
 
+  async function addPack(kind: "resource" | "shader") {
+    try {
+      const path = await api.packFiles.pick();
+      if (!path) return;
+      const name = await api.packFiles.add(id, kind, path);
+      notify({ kind: "ok", title: "Paket hinzugefügt", detail: name });
+    } catch (e) {
+      notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
+    } finally {
+      load();
+    }
+  }
+
   async function remove(p: PackFile) {
     try {
       await api.packFiles.remove(id, p.kind, p.file);
@@ -848,9 +861,12 @@ function Packs({ id, running, notify }: { id: string; running: boolean; notify: 
     }
   }
 
-  const section = (title: string, items: PackFile[], empty: string) => (
+  const section = (title: string, items: PackFile[], empty: string, kind: "resource" | "shader") => (
     <>
-      <p className="pane__lead">{title}</p>
+      <div className="pane__bar">
+        <p className="pane__lead">{title}</p>
+        <Button size="sm" icon="plus" disabled={running} onClick={() => void addPack(kind)}>Hinzufügen</Button>
+      </div>
       {!items.length && <p className="mod__file">{empty}</p>}
       <ul className="snaps">
         {items.map((p) => {
@@ -888,8 +904,8 @@ function Packs({ id, running, notify }: { id: string; running: boolean; notify: 
         <Button size="sm" icon="folder" onClick={() => void api.instances.openFolder(id)}>Ordner öffnen</Button>
       </div>
       {running && <p className="pane__lead">Die Instanz läuft – Löschen ist gesperrt.</p>}
-      {lists && section("Ressourcenpakete", lists.resource, "Keine Ressourcenpakete installiert.")}
-      {lists && section("Shader", lists.shader, "Keine Shaderpakete installiert.")}
+      {lists && section("Ressourcenpakete", lists.resource, "Keine Ressourcenpakete installiert.", "resource")}
+      {lists && section("Shader", lists.shader, "Keine Shaderpakete installiert.", "shader")}
       {lists && (
         <>
           <p className="pane__lead">Datenpakete (je Welt)</p>

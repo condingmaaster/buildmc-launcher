@@ -866,6 +866,26 @@ pub async fn delete_pack_file(instance_id: String, kind: String, file: String) -
 }
 
 #[tauri::command]
+pub async fn add_pack_file(instance_id: String, kind: String, source: String) -> Result<String> {
+    ensure_not_running(&instance_id)?;
+    blocking(move || crate::packfiles::add(&instance_id, &kind, &source)).await
+}
+
+/// Dateiauswahl fuer ein Ressourcen-/Shaderpaket (.zip); None bei Abbruch.
+#[tauri::command]
+pub async fn pick_pack_file(app: AppHandle) -> Result<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let gewaehlt = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().add_filter("Paket (.zip)", &["zip"]).blocking_pick_file()
+    }).await.map_err(|e| crate::Error::other(e.to_string()))?;
+    match gewaehlt {
+        Some(f) => Ok(Some(f.into_path().map_err(|e| crate::Error::other(e.to_string()))?
+            .to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
+#[tauri::command]
 pub async fn list_config_files(instance_id: String) -> Result<Vec<crate::configfiles::ConfigFile>> {
     blocking(move || crate::configfiles::list(&instance_id)).await
 }

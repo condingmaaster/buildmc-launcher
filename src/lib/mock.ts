@@ -844,6 +844,14 @@ const handlers: Record<string, (a: any) => unknown> = {
     const i = PACKS.findIndex((p) => p.kind === kind && p.file === file);
     if (i >= 0) PACKS.splice(i, 1);
   },
+  pick_pack_file: () => "/home/demo/Downloads/Neues-Paket.zip",
+  add_pack_file: ({ kind, source }: { kind: "resource" | "shader"; source: string }): string => {
+    const base = String(source).split(/[\\/]/).pop() ?? "Paket.zip";
+    let name = base, n = 2;
+    while (PACKS.some((p) => p.kind === kind && p.file === name)) name = base.replace(/\.zip$/i, ` (${n++}).zip`);
+    PACKS.push({ file: name, kind, size_bytes: 1_200_000, modified: Math.floor(Date.now() / 1000), active: false });
+    return name;
+  },
   list_schematics: (): Schematic[] => SCHEMATICS.map((s) => ({ ...s })),
   delete_schematic: ({ source, file }: { source: string; file: string }) => {
     const i = SCHEMATICS.findIndex((s) => s.source === source && s.file === file);

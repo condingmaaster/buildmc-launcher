@@ -146,6 +146,8 @@ pub fn run() {
             commands::list_schematics,
             commands::delete_schematic,
             commands::delete_data_pack,
+            commands::add_pack_file,
+            commands::pick_pack_file,
             commands::list_config_files,
             commands::read_config_file,
             commands::write_config_file,
