@@ -107,7 +107,7 @@ pub fn copy_mod(from_instance: &str, to_instance: &str, filename: &str) -> Resul
     }
     let dst_dir = super::mods_dir(to_instance)?;
     let dst = paths::safe_join(&dst_dir, filename)?;
-    let tmp = dst_dir.join(format!("{filename}.part"));
+    let tmp = crate::store::tmp_name(&dst);
     std::fs::copy(&src, &tmp)?;
     if let Err(e) = std::fs::rename(&tmp, &dst) {
         let _ = std::fs::remove_file(&tmp);
@@ -122,6 +122,9 @@ pub fn copy_mod(from_instance: &str, to_instance: &str, filename: &str) -> Resul
     let known = meta::load(from_instance);
     if let Some(m) = known.get(filename) {
         meta::set(to_instance, filename, m.clone())?;
+    } else {
+        // Quelle ohne Portal-Eintrag: veraltete Angaben des ersetzten Ziels nicht behalten.
+        meta::remove(to_instance, filename)?;
     }
     Ok(())
 }
