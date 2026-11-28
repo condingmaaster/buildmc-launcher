@@ -87,6 +87,10 @@ pub fn list(instance_id: &str) -> Result<Vec<World>> {
         if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             continue;
         }
+        // Zwischenordner einer Wiederherstellung (".restore-…") sind keine Welten.
+        if e.file_name().to_string_lossy().starts_with(".restore-") {
+            continue;
+        }
         let path = e.path();
         let (size_bytes, modified) = dir_stats(&path);
         out.push(World {
@@ -245,16 +249,22 @@ pub fn restore(instance_id: &str, file: &str) -> Result<()> {
             return Err(e);
         }
     };
-    for t in tops {
-        let dest = saves.join(&t);
-        if dest.exists() {
-            backup(instance_id, &t)?;
-            std::fs::remove_dir_all(&dest)?;
+    let swap = (|| -> Result<()> {
+        for t in &tops {
+            let dest = saves.join(t);
+            if dest.exists() {
+                backup(instance_id, t)?;
+                std::fs::remove_dir_all(&dest)?;
+            }
+            std::fs::rename(staging.join(t), &dest)?;
         }
-        std::fs::rename(staging.join(&t), &dest)?;
+        Ok(())
+    })();
+    // Auch bei Fehler aufraeumen -- uebrige Welten bleiben sonst im Zwischenordner liegen.
+    if swap.is_ok() {
+        let _ = std::fs::remove_dir_all(&staging);
     }
-    let _ = std::fs::remove_dir_all(&staging);
-    Ok(())
+    swap
 }
 
 pub fn delete_backup(instance_id: &str, file: &str) -> Result<()> {
@@ -396,5 +406,14 @@ mod tests {
         assert!(delete_backup(&id, "/etc/passwd").is_err());
         assert!(backup(&id, "Gibtsnicht").is_err());
         weg(&id);
+    }
+
+    #[test]
+    fn restore_zwischenordner_ist_keine_welt() {
+        let id = temp("zwischen");
+        let saves = saves_dir(&id).unwrap();
+        paths::ensure_dir(&saves.join(".restore-123").join("Rest")).unwrap();
+        let namen: Vec<String> = list(&id).unwrap().into_iter().map(|w| w.folder).collect();
+        assert!(namen.iter().all(|n| !n.starts_with(".restore-")), "{namen:?}");
     }
 }

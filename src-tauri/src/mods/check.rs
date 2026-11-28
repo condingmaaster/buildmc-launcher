@@ -35,7 +35,7 @@ pub struct ModDeps {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ModProblem {
-    /// "missing_dependency", "duplicate" oder "wrong_loader".
+    /// "missing_dependency", "duplicate", "wrong_loader" oder "unreadable".
     pub kind: String,
     pub filename: String,
     pub name: String,
@@ -165,7 +165,8 @@ fn read_entry<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, name: &str)
     let mut f = zip.by_name(name).ok()?;
     let mut s = String::new();
     f.read_to_string(&mut s).ok()?;
-    Some(s)
+    // Ein UTF-8-BOM (Windows-Editoren) bringt serde_json und die TOML-Abschnittssuche aus dem Tritt.
+    Some(s.trim_start_matches('\u{feff}').to_string())
 }
 
 /// Lesen aus einem geoeffneten Archiv; `nested` sammelt IDs eingebetteter Jars.
@@ -283,6 +284,7 @@ pub fn check(instance_id: &str) -> Result<Vec<ModProblem>> {
     let loader = crate::instance::load(instance_id)?.loader;
     let dir = super::mods_dir(instance_id)?;
     let mut mods = Vec::new();
+    let mut unreadable = Vec::new();
     for e in std::fs::read_dir(&dir)?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         if !name.ends_with(".jar") || !e.path().is_file() {
@@ -290,9 +292,24 @@ pub fn check(instance_id: &str) -> Result<Vec<ModProblem>> {
         }
         if let Some(d) = read_jar(&e.path()) {
             mods.push(d);
+        } else if std::fs::File::open(e.path()).ok().and_then(|f| zip::ZipArchive::new(f).ok()).is_none() {
+            // Nicht lesbar (unvollstaendig, gesperrt, kein Archiv): sonst fehlten ihre IDs
+            // still und Mods, die davon abhaengen, meldeten Fehlalarme.
+            unreadable.push(ModProblem {
+                kind: "unreadable".into(),
+                filename: name.clone(),
+                name,
+                message: "Die Datei lässt sich nicht lesen – ihre Abhängigkeiten wurden nicht geprüft".into(),
+            });
         }
     }
-    Ok(analyze(&mods, &loader))
+    let mut problems = analyze(&mods, &loader);
+    if !unreadable.is_empty() {
+        // Fehlalarme vermeiden: ohne die unlesbaren Jars ist "fehlt" nicht verlaesslich.
+        problems.retain(|p| p.kind != "missing_dependency");
+        problems.extend(unreadable);
+    }
+    Ok(problems)
 }
 
 #[cfg(test)]
@@ -392,6 +409,22 @@ mod tests {
         assert_eq!(d.ids, ["fabric-api"]);
         assert!(d.provides.contains(&"fabric-api-base".to_string()));
         assert_eq!(d.filename, "fabric-api.jar");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bom_vor_json_und_toml_stoert_nicht() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("bmc-bom-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("m.jar");
+        {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            z.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all("\u{feff}{\"id\":\"bom\"}".as_bytes()).unwrap();
+            z.finish().unwrap();
+        }
+        assert_eq!(read_jar(&path).unwrap().ids, ["bom"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

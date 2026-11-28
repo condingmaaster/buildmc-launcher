@@ -119,7 +119,10 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
   }
 
   const go = useApp((s) => s.go);
-  const load = () => void api.mods.installed(id).then(setMods);
+  const load = () => void api.mods.installed(id).then(setMods).catch((e) => {
+    setMods([]);
+    notify({ kind: "risk", title: "Mods ließen sich nicht lesen", detail: String(e) });
+  });
   useEffect(load, [id]);
 
   /* Direkt nach "Entdecken", mit dieser Instanz als Ziel. */
@@ -167,7 +170,7 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
                 {problems.map((p, i) => (
                   <li key={`${p.kind}:${p.filename}:${i}`}>
                     <Badge tone={p.kind === "duplicate" ? "warn" : "risk"}>
-                      {p.kind === "missing_dependency" ? "Fehlt" : p.kind === "duplicate" ? "Doppelt" : "Loader"}
+                      {p.kind === "missing_dependency" ? "Fehlt" : p.kind === "duplicate" ? "Doppelt" : p.kind === "unreadable" ? "Defekt" : "Loader"}
                     </Badge>{" "}
                     <strong>{p.name}</strong> – {p.message}
                   </li>
@@ -204,10 +207,12 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
             </div>
 
             <Switch checked={m.enabled} label={`${m.name} aktivieren`}
-                    onChange={() => void api.mods.toggle(id, m.filename).then(load)} />
+                    onChange={() => void api.mods.toggle(id, m.filename).then(() => { setProblems(null); load(); })
+                      .catch((e) => notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) }))} />
 
             <button className="mod__x" aria-label={`${m.name} entfernen`}
-                    onClick={() => void api.mods.remove(id, m.filename).then(load)}>
+                    onClick={() => void api.mods.remove(id, m.filename).then(() => { setProblems(null); load(); })
+                      .catch((e) => notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) }))}>
               <Icon name="trash" size={15} />
             </button>
           </li>
@@ -414,7 +419,7 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
                 {bytes(w.size_bytes)} · zuletzt {when(w.modified)}{w.valid ? "" : " · keine level.dat"}
               </span>
             </div>
-            <Button size="sm" icon="camera" busy={busy === `b:${w.folder}`}
+            <Button size="sm" icon="camera" disabled={running} busy={busy === `b:${w.folder}`}
                     onClick={() => void act(`b:${w.folder}`, () => api.worlds.backup(id, w.folder), "Welt gesichert")}>
               Sichern
             </Button>
@@ -468,6 +473,7 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
 /* ---- Ressourcen- und Shaderpakete ------------------------------------- */
 
 function Packs({ id, running, notify }: { id: string; running: boolean; notify: (t: any) => void }) {
+  const reloadInstances = useApp((s) => s.reloadInstances);
   const [lists, setLists] = useState<{ resource: PackFile[]; shader: PackFile[] } | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
@@ -482,6 +488,7 @@ function Packs({ id, running, notify }: { id: string; running: boolean; notify: 
     try {
       await api.packFiles.remove(id, p.kind, p.file);
       notify({ kind: "ok", title: "Paket gelöscht" });
+      void reloadInstances();
     } catch (e) {
       notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
     } finally {
@@ -540,7 +547,7 @@ function Packs({ id, running, notify }: { id: string; running: boolean; notify: 
 
 const SHOT_PAGE = 24;
 
-function Shot({ id, shot, onOpen }: { id: string; shot: Screenshot; onOpen: (s: Screenshot, src: string | null) => void }) {
+function Shot({ id, shot, onOpen }: { id: string; shot: Screenshot; onOpen: (s: Screenshot) => void }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -553,7 +560,7 @@ function Shot({ id, shot, onOpen }: { id: string; shot: Screenshot; onOpen: (s: 
     return () => { alive = false; };
   }, [id, shot.file]);
   return (
-    <button className="shot" onClick={() => onOpen(shot, src)} aria-label={`Screenshot ${shot.file} ansehen`}>
+    <button className="shot" onClick={() => onOpen(shot)} aria-label={`Screenshot ${shot.file} ansehen`}>
       {src ? <img src={src} alt={shot.file} loading="lazy" /> : <span className="shot__ph">{failed ? "Keine Vorschau" : "…"}</span>}
       <span className="shot__name u-truncate">{shot.file}</span>
     </button>
@@ -563,8 +570,16 @@ function Shot({ id, shot, onOpen }: { id: string; shot: Screenshot; onOpen: (s: 
 function Screenshots({ id, notify }: { id: string; notify: (t: any) => void }) {
   const [list, setList] = useState<Screenshot[] | null>(null);
   const [shown, setShown] = useState(SHOT_PAGE);
-  const [open, setOpen] = useState<{ shot: Screenshot; src: string | null } | null>(null);
+  const [open, setOpen] = useState<Screenshot | null>(null);
+  const [openSrc, setOpenSrc] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    api.screenshots.preview(id, open.file).then((d) => { if (alive) setOpenSrc(d); }).catch(() => { if (alive) setOpenSrc(null); });
+    return () => { alive = false; };
+  }, [id, open]);
 
   const load = () => { void api.screenshots.list(id).then(setList).catch(() => setList([])); };
   useEffect(load, [id]);
@@ -595,7 +610,7 @@ function Screenshots({ id, notify }: { id: string; notify: (t: any) => void }) {
 
       <div className="shots u-stagger">
         {list?.slice(0, shown).map((s) => (
-          <Shot key={s.file} id={id} shot={s} onOpen={(shot, src) => { setConfirmDel(false); setOpen({ shot, src }); }} />
+          <Shot key={s.file} id={id} shot={s} onOpen={(shot) => { setConfirmDel(false); setOpenSrc(null); setOpen(shot); }} />
         ))}
       </div>
       {list && list.length > shown && (
@@ -605,11 +620,11 @@ function Screenshots({ id, notify }: { id: string; notify: (t: any) => void }) {
       {open && (
         <div className="shotview" role="dialog" aria-label="Screenshot" onClick={() => setOpen(null)}>
           <div className="shotview__box" onClick={(e) => e.stopPropagation()}>
-            {open.src && <img src={open.src} alt={open.shot.file} />}
+            {openSrc ? <img src={openSrc} alt={open.file} /> : <p className="mod__file">Lädt …</p>}
             <div className="shotview__bar">
-              <span className="mod__file u-truncate">{open.shot.file} · {bytes(open.shot.size_bytes)}</span>
+              <span className="mod__file u-truncate">{open.file} · {bytes(open.size_bytes)}</span>
               {confirmDel ? (
-                <Button size="sm" tone="danger" icon="trash" onClick={() => void remove(open.shot.file)}>Wirklich löschen</Button>
+                <Button size="sm" tone="danger" icon="trash" onClick={() => void remove(open.file)}>Wirklich löschen</Button>
               ) : (
                 <Button size="sm" icon="trash" onClick={() => setConfirmDel(true)}>Löschen</Button>
               )}

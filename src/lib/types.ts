@@ -279,7 +279,7 @@ export interface World {
 }
 
 export interface ModProblem {
-  kind: "missing_dependency" | "duplicate" | "wrong_loader";
+  kind: "missing_dependency" | "duplicate" | "wrong_loader" | "unreadable";
   filename: string;
   name: string;
   message: string;
