@@ -91,6 +91,6 @@
 }
 .aitrace__hits button:hover { background: var(--bg-raised); border-color: var(--line); }
 .aitrace__hit-title { font-size: var(--t-xs); color: var(--ink); }
-.aitrace__hit-domain { font-size: 11px; color: var(--ink-faint); }
+.aitrace__hit-domain { font-size: var(--t-2xs); color: var(--ink-faint); }
 
 .aitrace__hint { margin: var(--s-2) 0 0; font-size: var(--t-xs); color: var(--ink-faint); }

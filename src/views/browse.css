@@ -8,7 +8,7 @@
 
 .browse__filters {
   flex: none;
-  display: flex; align-items: center; gap: var(--s-4);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4);
   padding: var(--s-3) var(--s-6);
   border-bottom: 1px solid var(--line);
 }
@@ -158,4 +158,4 @@
 @media (max-width: 720px) {
   .assist__chips { display: none; }
 }
-.browse__sort { width: auto; min-width: 9rem; }
+.browse__filters .browse__sort { width: auto; flex: none; min-width: 10rem; }

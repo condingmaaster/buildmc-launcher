@@ -97,6 +97,8 @@
 
 .seg {
   display: inline-flex;
+  flex-wrap: wrap;             /* viele Reiter: umbrechen statt abschneiden */
+  max-width: 100%;
   padding: 3px;
   gap: 2px;
   border-radius: var(--r-md);
@@ -215,6 +217,8 @@
               background var(--d-fast) var(--ease-out),
               box-shadow var(--d-med) var(--ease-out);
 }
+
+.field select, select.input { background-color: var(--bg-raised); }
 
 :root[data-theme="light"] .field input,
 :root[data-theme="light"] .field select,

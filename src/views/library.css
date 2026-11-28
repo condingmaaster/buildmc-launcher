@@ -9,8 +9,9 @@
 .topbar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;             /* schmale Fenster: umbrechen statt ueberlappen */
   align-items: center;
-  gap: var(--s-4);
+  gap: var(--s-3) var(--s-4);
   padding: var(--s-4) var(--s-6);
   border-bottom: 1px solid var(--line);
   background: var(--glass);
@@ -19,7 +20,7 @@
   z-index: 2;
 }
 
-.topbar__lead { display: flex; align-items: baseline; gap: var(--s-3); min-width: 0; }
+.topbar__lead { display: flex; align-items: baseline; gap: var(--s-3); min-width: 0; flex: none; }
 
 .topbar__title { font-size: var(--t-xl); letter-spacing: -0.03em; }
 
@@ -30,8 +31,9 @@
   display: flex;
   align-items: center;
   margin-left: auto;
-  min-width: 0;
-  flex: 0 1 340px;
+  min-width: 200px;
+  flex: 1 1 260px;
+  max-width: 380px;
 }
 
 .topbar__search > svg {
@@ -229,22 +231,19 @@
   background: hsl(0 0% 100% / 0.06);
 }
 
-/* Waagerecht scrollend mit Einrastpunkten -- die Filmstreifen-Geste. */
+/* Kacheln brechen in Zeilen um. Ein waagerechter Streifen ohne sichtbare
+   Leiste liess grosse Gruppen (28.11.: "Ohne Gruppe" mit 17 Instanzen)
+   rechts aus dem Bild laufen, ohne dass man sie erreichen konnte. */
 .strip__rail {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: var(--s-3);
   padding: var(--s-1) var(--s-6) var(--s-4);
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
 }
-.strip__rail::-webkit-scrollbar { display: none; }
 
 .tile {
   position: relative;
-  flex: none;
-  width: 158px;
-  scroll-snap-align: start;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;

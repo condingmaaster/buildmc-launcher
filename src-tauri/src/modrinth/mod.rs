@@ -400,6 +400,28 @@ pub async fn projects(ids: &[String]) -> Result<HashMap<String, (String, Option<
     Ok(out)
 }
 
+/// Ordnet Dateien ueber ihre SHA-1 einer Modrinth-Fassung zu.
+///
+/// Fuer Mods, die nicht ueber den Launcher kamen (Import, von Hand
+/// kopiert): so bekommen sie trotzdem Symbol, Titel und Update-Pruefung.
+/// Ergebnis: Hash -> (Projekt, Fassung).
+pub async fn versions_by_hash(hashes: &[String]) -> Result<HashMap<String, (String, String)>> {
+    if hashes.is_empty() {
+        return Ok(HashMap::new());
+    }
+    #[derive(Deserialize)]
+    struct Fassung { id: String, project_id: String }
+    let body = serde_json::json!({ "hashes": hashes, "algorithm": "sha1" });
+    let bytes = http::client()
+        .post(format!("{BASE}/version_files"))
+        .json(&body)
+        .send().await?
+        .error_for_status()?
+        .bytes().await?;
+    let raw: HashMap<String, Fassung> = serde_json::from_slice(&bytes)?;
+    Ok(raw.into_iter().map(|(h, v)| (h, (v.project_id, v.id))).collect())
+}
+
 /// Prozentkodierung fuer Abfrageparameter.
 fn urlencode(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 2);

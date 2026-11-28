@@ -77,8 +77,9 @@
   --mono: "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Code",
           Consolas, monospace;
 
-  --t-2xs: 0.6875rem; --t-xs: 0.75rem;  --t-sm: 0.8125rem;
-  --t-md:  0.9375rem; --t-lg: 1.125rem; --t-xl: 1.5rem;
+  /* 28.11.: eine Stufe groesser -- vieles war schwer lesbar. */
+  --t-2xs: 0.75rem;   --t-xs: 0.8125rem; --t-sm: 0.875rem;
+  --t-md:  1rem;      --t-lg: 1.1875rem; --t-xl: 1.5625rem;
   --t-2xl: 2rem;      --t-3xl: 2.75rem;
 
   /* ---- Tiefe: Schatten UND Akzentschein --------------------------- */

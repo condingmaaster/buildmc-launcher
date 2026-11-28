@@ -118,6 +118,7 @@ pub fn list(instance_id: &str) -> Result<Vec<InstalledMod>> {
 /// Ein Sammelabruf statt eines Aufrufs je Mod -- bei hundert Eintraegen
 /// waere das sonst ein Sturm von Anfragen.
 pub async fn enrich(instance_id: &str, mods: &mut [InstalledMod]) -> Result<()> {
+    identify_by_hash(instance_id, mods).await;
     let missing: Vec<String> = mods
         .iter()
         .filter(|m| m.icon_url.is_none())
@@ -151,6 +152,77 @@ pub async fn enrich(instance_id: &str, mods: &mut [InstalledMod]) -> Result<()> 
 
     let _ = meta::save(instance_id, &store);
     Ok(())
+}
+
+/// Erkennt Mods ohne Herkunft (importiert, von Hand kopiert) ueber ihre
+/// SHA-1 bei Modrinth und vermerkt sie, als waeren sie von dort installiert.
+///
+/// Was Modrinth nicht kennt, wird je Sitzung nur einmal gefragt -- sonst
+/// wuerde jedes Oeffnen der Mod-Liste alle Dateien erneut einlesen.
+async fn identify_by_hash(instance_id: &str, mods: &mut [InstalledMod]) {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static GEFRAGT: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+    let Ok(dir) = mods_dir(instance_id) else { return };
+    let schluessel = |m: &InstalledMod| format!("{instance_id}/{}/{}", m.filename, m.size_bytes);
+    let offen: Vec<(usize, std::path::PathBuf)> = {
+        let mut g = GEFRAGT.lock().unwrap_or_else(|e| e.into_inner());
+        let gefragt = g.get_or_insert_with(HashSet::new);
+        mods.iter()
+            .enumerate()
+            .filter(|(_, m)| m.project_id.is_none())
+            .filter(|(_, m)| gefragt.insert(schluessel(m)))
+            .map(|(i, m)| (i, dir.join(&m.filename)))
+            .collect()
+    };
+    if offen.is_empty() {
+        return;
+    }
+
+    let hashes: Vec<(usize, String)> = tokio::task::spawn_blocking(move || {
+        use sha1::{Digest, Sha1};
+        offen.into_iter()
+            .filter_map(|(i, p)| {
+                let bytes = std::fs::read(p).ok()?;
+                Some((i, format!("{:x}", Sha1::digest(&bytes))))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default();
+
+    let liste: Vec<String> = hashes.iter().map(|(_, h)| h.clone()).collect();
+    let Ok(treffer) = modrinth::versions_by_hash(&liste).await else {
+        // Ohne Netz beim naechsten Mal erneut versuchen.
+        let mut g = GEFRAGT.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(gefragt) = g.as_mut() {
+            for (i, _) in &hashes {
+                gefragt.remove(&schluessel(&mods[*i]));
+            }
+        }
+        return;
+    };
+
+    let mut store = meta::load(instance_id);
+    let mut geaendert = false;
+    for (i, h) in hashes {
+        let Some((project, version)) = treffer.get(&h) else { continue };
+        let m = &mut mods[i];
+        m.provider = Some("modrinth".into());
+        m.project_id = Some(project.clone());
+        m.version_id = Some(version.clone());
+        store.entry(m.filename.clone()).or_insert_with(|| meta::ModMeta {
+            provider: "modrinth".into(),
+            project_id: project.clone(),
+            version_id: version.clone(),
+            ..Default::default()
+        });
+        geaendert = true;
+    }
+    if geaendert {
+        let _ = meta::save(instance_id, &store);
+    }
 }
 
 /// Installiert eine Fassung in eine Instanz.
