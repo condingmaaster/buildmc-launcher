@@ -170,6 +170,7 @@ export const worlds = {
   pickExportFolder: () => call<string | null>("pick_export_folder"),
   /** Kopiert eine Weltsicherung in den Ordner (nie überschreibend); gibt den Zielpfad zurück. */
   exportBackup:  (instanceId: string, file: string, destDir: string) => call<string>("export_world_backup", { instanceId, file, destDir }),
+  verifyBackup:  (instanceId: string, file: string) => call<number>("verify_world_backup", { instanceId, file }),
   remove:        (instanceId: string, folder: string) => call<WorldBackup>("delete_world", { instanceId, folder }),
 };
 

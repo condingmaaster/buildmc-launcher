@@ -135,6 +135,7 @@ pub fn run() {
             commands::import_world,
             commands::pick_export_folder,
             commands::export_world_backup,
+            commands::verify_world_backup,
             commands::delete_world,
             commands::check_mods,
             commands::export_mod_list,

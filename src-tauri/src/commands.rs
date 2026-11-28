@@ -817,6 +817,11 @@ pub async fn export_world_backup(instance_id: String, file: String, dest_dir: St
 }
 
 #[tauri::command]
+pub async fn verify_world_backup(instance_id: String, file: String) -> Result<u32> {
+    blocking(move || crate::world::verify_backup(&instance_id, &file)).await
+}
+
+#[tauri::command]
 pub async fn delete_world(instance_id: String, folder: String) -> Result<crate::world::WorldBackup> {
     ensure_not_running(&instance_id)?;
     blocking(move || crate::world::delete(&instance_id, &folder)).await

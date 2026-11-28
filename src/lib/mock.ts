@@ -783,6 +783,7 @@ const handlers: Record<string, (a: any) => unknown> = {
   },
   pick_export_folder: () => "/home/demo/Dokumente",
   export_world_backup: ({ file, destDir }: { file: string; destDir: string }): string => `${destDir}/${file}`,
+  verify_world_backup: (): number => 42,
   delete_world_backup: ({ file }: { file: string }) => {
     const i = WORLD_BACKUPS.findIndex((x) => x.file === file);
     if (i >= 0) WORLD_BACKUPS.splice(i, 1);

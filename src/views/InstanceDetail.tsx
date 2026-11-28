@@ -725,6 +725,10 @@ function Worlds({ id, running, notify }: { id: string; running: boolean; notify:
                         onClick={() => void act(`r:${b.file}`, () => api.worlds.restore(id, b.file), "Welt wiederhergestellt")}>
                   Wiederherstellen
                 </Button>
+                <Button size="sm" icon="check" busy={busy === `v:${b.file}`}
+                        onClick={() => void act(`v:${b.file}`, () => api.worlds.verifyBackup(id, b.file), "Sicherung ist in Ordnung")}>
+                  Prüfen
+                </Button>
                 <Button size="sm" icon="folder" busy={busy === `e:${b.file}`}
                         onClick={() => void act(`e:${b.file}`, async () => {
                           const dir = await api.worlds.pickExportFolder();

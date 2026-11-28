@@ -5,7 +5,7 @@
 //! unter `snapshots/<instanz>/welten/`. Loeschen sichert vorher immer
 //! automatisch -- eine versehentlich geloeschte Welt ist sonst unwiederbringlich.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -377,6 +377,45 @@ pub fn export_backup(instance_id: &str, file: &str, dest_dir: &str) -> Result<St
     Ok(target.to_string_lossy().into_owned())
 }
 
+/// Prueft eine Weltsicherung: liest jede Datei vollstaendig (das Zip-Format prueft dabei die
+/// CRC-Summen), verlangt eine `level.dat` und begrenzt die entpackte Menge. Veraendert nichts;
+/// gibt die Anzahl der geprueften Dateien zurueck.
+pub fn verify_backup(instance_id: &str, file: &str) -> Result<u32> {
+    if !paths::is_bare_name(file) || !file.ends_with(".zip") {
+        return Err(Error::other(format!("Ungültiger Name: {file}")));
+    }
+    let src = backups_dir(instance_id)?.join(file);
+    if !src.is_file() {
+        return Err(Error::not_found("Diese Sicherung gibt es nicht"));
+    }
+    let mut za = zip::ZipArchive::new(std::fs::File::open(&src)?)
+        .map_err(|_| Error::other("Das Archiv ist beschädigt (Verzeichnis unlesbar)"))?;
+    let mut files = 0u32;
+    let mut level = false;
+    let mut total: u64 = 0;
+    for i in 0..za.len() {
+        let mut f = za.by_index(i)?;
+        if f.is_dir() {
+            continue;
+        }
+        let name = f.name().to_string();
+        let n = std::io::copy(&mut (&mut f).take(MAX_IMPORT.saturating_sub(total) + 1), &mut std::io::sink())
+            .map_err(|_| Error::other(format!("Beschädigt: {name}")))?;
+        total = total.saturating_add(n);
+        if total > MAX_IMPORT {
+            return Err(Error::other("Das Archiv ist zu groß (über 16 GB entpackt)"));
+        }
+        if name == "level.dat" || name.ends_with("/level.dat") {
+            level = true;
+        }
+        files += 1;
+    }
+    if !level {
+        return Err(Error::other("In der Sicherung fehlt die level.dat"));
+    }
+    Ok(files)
+}
+
 fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)? {
@@ -719,6 +758,22 @@ mod tests {
         assert!(export_backup(&id, "../x.zip", &z).is_err());
         assert!(export_backup(&id, "gibtsnicht.zip", &z).is_err());
         assert!(export_backup(&id, &b.file, "/gibt/es/nicht").is_err());
+        weg(&id);
+    }
+
+    #[test]
+    fn sicherung_pruefen() {
+        let id = temp("verify");
+        let b = backup(&id, "Welt").unwrap();
+        assert!(verify_backup(&id, &b.file).unwrap() >= 1);
+        assert!(verify_backup(&id, "../x.zip").is_err());
+        assert!(verify_backup(&id, "gibtsnicht.zip").is_err());
+        // abgeschnittenes Archiv wird erkannt
+        let p = backups_dir(&id).unwrap().join(&b.file);
+        let mut bytes = std::fs::read(&p).unwrap();
+        bytes.truncate(bytes.len() / 2);
+        std::fs::write(&p, bytes).unwrap();
+        assert!(verify_backup(&id, &b.file).is_err());
         weg(&id);
     }
 }
