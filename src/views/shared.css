@@ -114,3 +114,12 @@
 .sheet__chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 
 input[type="range"] { accent-color: var(--accent); width: 100%; }
+
+/* Installieren mit Ziel und Fassung im Detailblatt */
+.sheet__install {
+  display: grid; gap: var(--s-3);
+  padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: var(--s-4);
+}
+.sheet__install label { display: grid; gap: var(--s-1); font-size: var(--t-xs); color: var(--ink-muted); }
+.sheet__install label.sheet__check { display: flex; align-items: center; gap: var(--s-2); }
+.sheet__install select { width: 100%; }

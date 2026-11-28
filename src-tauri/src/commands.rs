@@ -398,13 +398,14 @@ pub async fn search_mods(
     loader: Option<String>,
     project_type: Option<String>,
     page: Option<u32>,
+    sort: Option<String>,
 ) -> Result<crate::modrinth::SearchPage> {
     let q = query.unwrap_or_default();
     let kind = project_type.unwrap_or_else(|| "mod".into());
     let seite = page.unwrap_or(0);
 
     let modrinth_fut =
-        crate::modrinth::search(&q, game_version.as_deref(), loader.as_deref(), &kind, seite);
+        crate::modrinth::search_sorted(&q, game_version.as_deref(), loader.as_deref(), &kind, seite, sort.as_deref());
 
     if !crate::store::load_config().curseforge_enabled {
         return modrinth_fut.await;
@@ -924,7 +925,83 @@ pub fn preview_modpack(path: String) -> Result<crate::modpack::PackPreview> {
 
 #[tauri::command]
 pub async fn import_modpack(app: AppHandle, path: String) -> Result<InstanceConfig> {
-    let (instance, items) = crate::modpack::import(std::path::Path::new(&path))?;
+    import_pack_file(app, std::path::Path::new(&path)).await
+}
+
+/// Dateiauswahl fuer ein Modrinth-Paket; `None`, wenn abgebrochen.
+#[tauri::command]
+pub async fn pick_modpack_file(app: AppHandle) -> Result<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let gewaehlt = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().add_filter("Modpack", &["mrpack", "zip"]).blocking_pick_file()
+    }).await.map_err(|e| crate::Error::other(e.to_string()))?;
+    match gewaehlt {
+        Some(f) => Ok(Some(f.into_path().map_err(|e| crate::Error::other(e.to_string()))?
+            .to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
+}
+
+/// Ein Modpack von Modrinth als neue Instanz anlegen.
+#[tauri::command]
+pub async fn install_modrinth_modpack(app: AppHandle, version_id: String) -> Result<InstanceConfig> {
+    if version_id.is_empty() || !version_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(crate::Error::other("Ungültige Modrinth-Fassung"));
+    }
+    let version = crate::modrinth::version(&version_id).await?;
+    if !version.filename.ends_with(".mrpack") {
+        return Err(crate::Error::other("Diese Fassung ist kein Modrinth-Modpack"));
+    }
+    if !crate::paths::is_bare_name(&version.filename) {
+        return Err(crate::Error::other("Ungültiger Dateiname im Modpack"));
+    }
+    let datei = crate::paths::root()?.join("cache").join("modpacks").join(&version.filename);
+    // Nur eine vollstaendige Datei wiederverwenden -- ein abgebrochener
+    // Download liesse sonst jeden weiteren Versuch scheitern.
+    let passt = std::fs::metadata(&datei)
+        .map(|m| m.is_file() && (version.size_bytes == 0 || m.len() == version.size_bytes))
+        .unwrap_or(false);
+    if !passt {
+        let bytes = crate::http::get_bytes(&version.url).await?;
+        crate::paths::ensure_parent(&datei)?;
+        crate::loader::write_atomic(&datei, &bytes)?;
+    }
+    import_pack_file(app, &datei).await
+}
+
+async fn import_pack_file(app: AppHandle, path: &std::path::Path) -> Result<InstanceConfig> {
+    let (instance, items) = if crate::modpack::curseforge::is_curseforge(path) {
+        let (mut inst, items, skipped) = crate::modpack::curseforge::import(path).await?;
+        // Gesperrte Dateien muss der Nutzer selbst holen -- das soll er
+        // sehen, nicht erst im Spiel merken.
+        if !skipped.is_empty() {
+            inst.notes = format!(
+                "Nicht automatisch geladen (bei CurseForge von Hand holen und in mods/ legen):\n{}",
+                skipped.join("\n")
+            );
+            crate::instance::save(&inst)?;
+        }
+        (inst, items)
+    } else {
+        crate::modpack::import(path)?
+    };
+    // Scheitert ein Schritt, kommt die halbfertige Instanz in den Papierkorb --
+    // sonst laege eine Instanz ohne Mods oder Loader herum, und ein zweiter
+    // Versuch legte eine Dublette an.
+    match finish_pack(app, &instance, items).await {
+        Ok(()) => Ok(instance),
+        Err(e) => {
+            let _ = crate::instance::trash(&instance.id);
+            Err(e)
+        }
+    }
+}
+
+async fn finish_pack(
+    app: AppHandle,
+    instance: &InstanceConfig,
+    items: Vec<crate::download::Item>,
+) -> Result<()> {
     let config = crate::store::load_config();
 
     crate::download::fetch_all(
@@ -937,7 +1014,12 @@ pub async fn import_modpack(app: AppHandle, path: String) -> Result<InstanceConf
     )
     .await?;
 
-    Ok(instance)
+    // Ohne installierten Loader startete das Paket als Vanilla -- und
+    // jede Mod waere wirkungslos.
+    if let (Some(kind), Some(v)) = (instance.profile_kind(), instance.fabric_version.clone()) {
+        crate::loader::install(kind, &instance.mc_version, &v).await?;
+    }
+    Ok(())
 }
 
 /// Gibt die Dateinamen zurueck, die sich nicht verweisen liessen --

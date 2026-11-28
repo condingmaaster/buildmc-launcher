@@ -15,7 +15,7 @@ use crate::error::{Error, Result};
 use crate::{http, paths};
 
 const RELEASES_URL: &str =
-    "https://api.github.com/repos/jonagotthardt/jona/releases?per_page=20";
+    "https://api.github.com/repos/condingmaaster/buildmc-launcher/releases?per_page=20";
 
 #[derive(Debug, Deserialize)]
 struct Release {

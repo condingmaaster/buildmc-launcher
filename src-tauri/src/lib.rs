@@ -119,6 +119,8 @@ pub fn run() {
             // Modpacks
             commands::preview_modpack,
             commands::import_modpack,
+            commands::pick_modpack_file,
+            commands::install_modrinth_modpack,
             commands::export_modpack,
             commands::export_for_modrinth,
             // Fremde Launcher

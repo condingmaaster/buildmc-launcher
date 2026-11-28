@@ -12,6 +12,7 @@
 //! Beim Ausgeben wird dieselbe Trennung eingehalten: Mods aus den Portalen
 //! werden als Verweis eingetragen, nur eigene Dateien wandern ins Archiv.
 
+pub mod curseforge;
 pub mod foreign;
 
 use std::collections::HashMap;
@@ -201,12 +202,12 @@ pub fn import(path: &Path) -> Result<(crate::instance::InstanceConfig, Vec<crate
         });
     }
 
-    extract_overrides(path, &game_dir)?;
+    extract_overrides(path, &game_dir, &["overrides/", "client-overrides/"])?;
     Ok((instance, items))
 }
 
-/// Entpackt `overrides/` und `client-overrides/` ins Spielverzeichnis.
-fn extract_overrides(archive: &Path, game_dir: &Path) -> Result<()> {
+/// Entpackt die genannten Ordner (`overrides/` usw.) ins Spielverzeichnis.
+pub(crate) fn extract_overrides(archive: &Path, game_dir: &Path, prefixes: &[&str]) -> Result<()> {
     let file = std::fs::File::open(archive)?;
     let mut zip = zip::ZipArchive::new(file)?;
 
@@ -215,9 +216,7 @@ fn extract_overrides(archive: &Path, game_dir: &Path) -> Result<()> {
         let Some(name) = entry.enclosed_name().map(|p| p.to_path_buf()) else { continue };
         let as_str = name.to_string_lossy().replace('\\', "/");
 
-        let relative = as_str
-            .strip_prefix("overrides/")
-            .or_else(|| as_str.strip_prefix("client-overrides/"));
+        let relative = prefixes.iter().find_map(|p| as_str.strip_prefix(p));
         let Some(relative) = relative.filter(|r| !r.is_empty()) else { continue };
 
         let probe = PackFile {

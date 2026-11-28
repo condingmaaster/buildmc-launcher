@@ -8,9 +8,11 @@
 //! aufloest.
 //!
 //! **Forge und NeoForge gehen diesen Weg nicht.** Sie liefern kein Profil,
-//! sondern einen Installer-Jar, der ausgefuehrt werden muss und dabei die
-//! Minecraft-Jar umschreibt. Das ist ein eigener Vorgang mit eigenen
-//! Fallstricken und wird hier bewusst nicht vorgetaeuscht.
+//! sondern einen Installer-Jar, der mit Java ausgefuehrt werden muss und
+//! dabei die Minecraft-Jar umschreibt. Der Installer kennt einen Modus ohne
+//! Fenster (`--installClient <Ordner>`) und legt Versions-JSON und
+//! Bibliotheken genau dort ab, wo die Startkette sie ohnehin sucht -- im
+//! Launcher-Stamm mit `versions/` und `libraries/`.
 
 use serde::{Deserialize, Serialize};
 
@@ -99,7 +101,7 @@ struct MetaLoader {
 /// Voreinstellung in der Oberflaeche nicht zufaellig eine Vorabfassung ist.
 pub async fn versions(kind: LoaderKind, mc_version: &str) -> Result<Vec<LoaderVersion>> {
     let Some(base) = kind.meta_base() else {
-        return Err(unsupported(kind));
+        return installer_versions(kind, mc_version).await;
     };
 
     let raw: Vec<MetaEntry> =
@@ -142,7 +144,7 @@ pub async fn recommended(kind: LoaderKind, mc_version: &str) -> Result<String> {
 /// Gibt die Versions-Id zurueck, unter der gestartet wird.
 pub async fn install(kind: LoaderKind, mc_version: &str, loader_version: &str) -> Result<String> {
     let Some(base) = kind.meta_base() else {
-        return Err(unsupported(kind));
+        return install_with_installer(kind, mc_version, loader_version).await;
     };
 
     let id = kind.version_id(loader_version, mc_version);
@@ -175,14 +177,235 @@ pub async fn install(kind: LoaderKind, mc_version: &str, loader_version: &str) -
     Ok(id)
 }
 
-fn unsupported(kind: LoaderKind) -> Error {
-    Error::other(format!(
-        "{} lässt sich noch nicht installieren. Anders als Fabric und Quilt \
-         liefert es kein fertiges Versionsprofil, sondern einen Installer, \
-         der ausgeführt werden muss und dabei die Minecraft-Datei umschreibt. \
-         Das ist ein eigener Vorgang und noch nicht gebaut.",
-        kind.label()
-    ))
+/* ---- Forge und NeoForge ---------------------------------------------- */
+
+/// Erst in eine Nebendatei schreiben, dann umbenennen -- ein Abbruch
+/// hinterlaesst so nie eine halbe Datei unter dem endgueltigen Namen.
+pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    let tmp = path.with_extension("part");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+const NEOFORGE_LIST: &str =
+    "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
+const NEOFORGE_MAVEN: &str = "https://maven.neoforged.net/releases/net/neoforged/neoforge";
+const FORGE_LIST: &str = "https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json";
+const FORGE_PROMOS: &str = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
+const FORGE_MAVEN: &str = "https://maven.minecraftforge.net/net/minecraftforge/forge";
+
+/// Der Anfang der NeoForge-Fassungen fuer eine Minecraft-Version.
+///
+/// NeoForge laesst die fuehrende "1." weg und ergaenzt eine fehlende
+/// Unterversion: 1.21.1 -> `21.1.`, 1.21 -> `21.0.`. Ab der neuen
+/// Jahreszaehlung bleibt die Nummer vollstaendig: 26.3 -> `26.3.0.`,
+/// 26.1.2 -> `26.1.2.`.
+fn neoforge_prefix(mc_version: &str) -> Option<String> {
+    let (rest, alt) = match mc_version.strip_prefix("1.") {
+        Some(r) => (r, true),
+        None => (mc_version, false),
+    };
+    let mut teile: Vec<&str> = rest.split('.').collect();
+    if teile.iter().any(|t| t.is_empty() || !t.chars().all(|c| c.is_ascii_digit())) {
+        return None; // Snapshots, Vorabversionen
+    }
+    let soll = if alt { 2 } else { 3 };
+    while teile.len() < soll {
+        teile.push("0");
+    }
+    Some(format!("{}.", teile.join(".")))
+}
+
+/// Zahlenfolge einer Fassung, damit 21.1.99 vor 21.1.268 einsortiert wird.
+fn numeric_key(v: &str) -> Vec<u64> {
+    v.split(['.', '-'])
+        .map(|t| t.parse().unwrap_or(0))
+        .collect()
+}
+
+fn is_prerelease(v: &str) -> bool {
+    let v = v.to_ascii_lowercase();
+    v.contains("beta") || v.contains("alpha") || v.contains("rc")
+}
+
+/// Forge-Fassung ohne vorangestellte Minecraft-Version: `1.20.1-47.2.0` -> `47.2.0`.
+fn forge_short(entry: &str, mc_version: &str) -> String {
+    entry
+        .strip_prefix(&format!("{mc_version}-"))
+        .unwrap_or(entry)
+        .to_string()
+}
+
+/// Ohne Fenster installieren kann erst der Installer ab Minecraft 1.13.
+fn forge_supported(mc_version: &str) -> bool {
+    let teile: Vec<u32> = mc_version.split('.').map(|t| t.parse().unwrap_or(0)).collect();
+    match teile.as_slice() {
+        [1, minor, ..] => *minor >= 13,
+        [major, ..] => *major > 1,
+        _ => false,
+    }
+}
+
+async fn installer_versions(kind: LoaderKind, mc_version: &str) -> Result<Vec<LoaderVersion>> {
+    let mut list: Vec<(String, bool)> = match kind {
+        LoaderKind::NeoForge => {
+            #[derive(Deserialize)]
+            struct Liste { versions: Vec<String> }
+            let Some(prefix) = neoforge_prefix(mc_version) else {
+                return Ok(Vec::new());
+            };
+            let raw: Liste = http::get_json(NEOFORGE_LIST).await?;
+            raw.versions
+                .into_iter()
+                .filter(|v| v.starts_with(&prefix))
+                .map(|v| { let stabil = !is_prerelease(&v); (v, stabil) })
+                .collect()
+        }
+        LoaderKind::Forge => {
+            if !forge_supported(mc_version) {
+                return Ok(Vec::new());
+            }
+            let raw: std::collections::HashMap<String, Vec<String>> =
+                http::get_json(FORGE_LIST).await?;
+            // Forge kennzeichnet "empfohlen" gesondert; ohne die Angabe
+            // gilt jede Fassung als stabil -- Forge veroeffentlicht keine
+            // Vorabfassungen in dieser Liste.
+            #[derive(Deserialize)]
+            struct Promos { promos: std::collections::HashMap<String, String> }
+            let empfohlen = http::get_json::<Promos>(FORGE_PROMOS).await.ok()
+                .and_then(|p| p.promos.get(&format!("{mc_version}-recommended")).cloned());
+            raw.get(mc_version)
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|e| forge_short(&e, mc_version))
+                .map(|v| {
+                    let stabil = empfohlen.as_deref().map_or(!is_prerelease(&v), |r| r == v);
+                    (v, stabil)
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+
+    // Neueste zuerst, stabile vorgezogen.
+    list.sort_by_key(|b| std::cmp::Reverse(numeric_key(&b.0)));
+    let mut out: Vec<LoaderVersion> = list
+        .into_iter()
+        .map(|(version, stable)| {
+            let id = kind.version_id(&version, mc_version);
+            LoaderVersion {
+                installed: paths::version_json(&id).map(|p| p.exists()).unwrap_or(false),
+                version,
+                stable,
+            }
+        })
+        .collect();
+    out.sort_by_key(|v| !v.stable);
+    Ok(out)
+}
+
+fn installer_url(kind: LoaderKind, mc_version: &str, loader_version: &str) -> String {
+    match kind {
+        LoaderKind::NeoForge => format!(
+            "{NEOFORGE_MAVEN}/{loader_version}/neoforge-{loader_version}-installer.jar"
+        ),
+        _ => {
+            let full = format!("{mc_version}-{loader_version}");
+            format!("{FORGE_MAVEN}/{full}/forge-{full}-installer.jar")
+        }
+    }
+}
+
+/// Laedt den Installer und fuehrt ihn ohne Fenster aus.
+async fn install_with_installer(
+    kind: LoaderKind,
+    mc_version: &str,
+    loader_version: &str,
+) -> Result<String> {
+    let id = kind.version_id(loader_version, mc_version);
+    let target = paths::version_json(&id)?;
+    if target.exists() {
+        return Ok(id);
+    }
+    if kind == LoaderKind::Forge && !forge_supported(mc_version) {
+        return Err(Error::other(format!(
+            "Forge für Minecraft {mc_version} lässt sich nicht automatisch installieren \
+             (erst ab 1.13 möglich)."
+        )));
+    }
+
+    // Zwei gleichzeitige Installer schrieben beide in `libraries/`.
+    static LAUF: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _lauf = LAUF.lock().await;
+    if target.exists() {
+        return Ok(id); // inzwischen von einem anderen Aufruf installiert
+    }
+
+    let root = paths::root()?;
+    let jar = root.join("installer").join(format!("{}-{loader_version}.jar", id));
+    // Eine abgeschnittene Jar aus einem frueheren Versuch nicht wiederverwenden.
+    if jar.exists() && !std::fs::read(&jar).map(|b| b.starts_with(b"PK") && b.len() > 1024).unwrap_or(false) {
+        let _ = std::fs::remove_file(&jar);
+    }
+    if !jar.exists() {
+        let url = installer_url(kind, mc_version, loader_version);
+        let bytes = http::get_bytes(&url).await.map_err(|e| {
+            Error::other(format!(
+                "{} {loader_version}-Installer ließ sich nicht laden: {e}",
+                kind.label()
+            ))
+        })?;
+        // Ein Jar ist ein Zip -- eine Fehlerseite faellt hier auf.
+        if !bytes.starts_with(b"PK") {
+            return Err(Error::other("Der Installer ist keine gültige Jar-Datei"));
+        }
+        paths::ensure_parent(&jar)?;
+        write_atomic(&jar, &bytes)?;
+    }
+
+    // Der Installer bricht ohne diese Datei ab ("no launcher profile").
+    let profiles = root.join("launcher_profiles.json");
+    if !profiles.exists() {
+        std::fs::write(&profiles, br#"{"profiles":{}}"#)?;
+    }
+
+    // Java: dieselbe Fassung, die die Grundversion braucht -- die
+    // Verarbeitungsschritte des Installers laufen mit Minecraft-Bibliotheken.
+    let major = crate::manifest::resolve(mc_version).await?.required_java();
+    let java = match crate::java::pick(major, None) {
+        Ok(j) => j,
+        Err(Error::NoJava(m)) => crate::java::install::install(m).await?,
+        Err(e) => return Err(e),
+    };
+
+    let label = kind.label();
+    let ausgabe = tokio::task::spawn_blocking(move || {
+        let mut cmd = std::process::Command::new(&java.path);
+        cmd.arg("-jar").arg(&jar).arg("--installClient").arg(&root).current_dir(&root);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.output()
+    })
+    .await
+    .map_err(|e| Error::other(format!("{label}-Installer abgebrochen: {e}")))??;
+
+    if !ausgabe.status.success() || !target.exists() {
+        let text = String::from_utf8_lossy(&ausgabe.stdout).to_string()
+            + &String::from_utf8_lossy(&ausgabe.stderr);
+        let ende: Vec<&str> = text.lines().rev().take(6).collect();
+        let ende: Vec<&str> = ende.into_iter().rev().collect();
+        return Err(Error::other(format!(
+            "{label} {loader_version} ließ sich nicht installieren:\n{}",
+            ende.join("\n")
+        )));
+    }
+    Ok(id)
 }
 
 #[cfg(test)]
@@ -216,6 +439,7 @@ mod tests {
 
     #[test]
     fn nur_fabric_und_quilt_haben_eine_meta_api() {
+        // Forge und NeoForge laufen ueber den Installer.
         assert!(LoaderKind::Fabric.meta_base().is_some());
         assert!(LoaderKind::Quilt.meta_base().is_some());
         assert!(LoaderKind::NeoForge.meta_base().is_none());
@@ -223,9 +447,39 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_erklaert_den_grund() {
-        let text = unsupported(LoaderKind::NeoForge).to_string();
-        assert!(text.contains("NeoForge"));
-        assert!(text.contains("Installer"), "der Grund muss genannt werden");
+    fn neoforge_fassungen_passen_zur_minecraft_version() {
+        assert_eq!(neoforge_prefix("1.21.1").as_deref(), Some("21.1."));
+        assert_eq!(neoforge_prefix("1.21").as_deref(), Some("21.0."));
+        assert_eq!(neoforge_prefix("1.20.4").as_deref(), Some("20.4."));
+        assert_eq!(neoforge_prefix("26.3").as_deref(), Some("26.3.0."));
+        assert_eq!(neoforge_prefix("26.1.2").as_deref(), Some("26.1.2."));
+        assert_eq!(neoforge_prefix("25w14a"), None);
+        // 1.21.1 darf nicht 1.21.10 erwischen
+        assert!(!"21.10.64".starts_with(neoforge_prefix("1.21.1").unwrap().as_str()));
+    }
+
+    #[test]
+    fn forge_kurzform_und_grenze() {
+        assert_eq!(forge_short("1.20.1-47.2.0", "1.20.1"), "47.2.0");
+        assert!(forge_supported("1.13.2") && forge_supported("1.20.1") && forge_supported("26.3"));
+        assert!(!forge_supported("1.12.2") && !forge_supported("1.7.10"));
+    }
+
+    #[test]
+    fn fassungen_werden_numerisch_sortiert() {
+        assert!(numeric_key("21.1.268") > numeric_key("21.1.99"));
+        assert!(is_prerelease("21.6.20-beta") && !is_prerelease("21.1.268"));
+    }
+
+    #[test]
+    fn installer_adressen() {
+        assert_eq!(
+            installer_url(LoaderKind::NeoForge, "1.21.1", "21.1.268"),
+            "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar"
+        );
+        assert_eq!(
+            installer_url(LoaderKind::Forge, "1.20.1", "47.4.10"),
+            "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.10/forge-1.20.1-47.4.10-installer.jar"
+        );
     }
 }

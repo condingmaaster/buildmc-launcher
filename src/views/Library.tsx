@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import * as api from "../lib/api";
 import { useApp } from "../lib/store";
 import { Icon } from "../components/Icon";
 import { Badge, Button, Segmented, Empty } from "../components/ui";
@@ -15,6 +16,33 @@ export function Library() {
   const go = useApp((s) => s.go);
   const startInstance = useApp((s) => s.startInstance);
   const stopInstance = useApp((s) => s.stopInstance);
+  const notify = useApp((s) => s.notify);
+  const reload = useApp((s) => s.reloadInstances);
+  const [importing, setImporting] = useState(false);
+
+  /* Ein .mrpack von der Platte wird zu einer neuen Instanz -- samt Loader. */
+  async function importPack() {
+    if (importing) return;
+    setImporting(true);
+    try {
+      const path = await api.modpacks.pick();
+      if (!path) return;
+      notify({ kind: "info", title: "Modpack wird importiert…", detail: "Mods und Loader werden geladen." });
+      const inst = await api.modpacks.import(path);
+      await reload();
+      if (inst.notes?.startsWith("Nicht automatisch")) {
+        notify({ kind: "warn", title: `${inst.name} importiert — einige Dateien fehlen`,
+                 detail: "Die Liste steht in den Instanz-Einstellungen unter Notizen." });
+      } else {
+        notify({ kind: "ok", title: `${inst.name} importiert` });
+      }
+      go({ name: "instance", id: inst.id });
+    } catch (e) {
+      notify({ kind: "risk", title: "Import fehlgeschlagen", detail: String(e) });
+    } finally {
+      setImporting(false);
+    }
+  }
 
   const [focusId, setFocusId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -48,7 +76,7 @@ export function Library() {
     return (
       <>
         <TopBar query={query} onQuery={setQuery} sort={sort} onSort={setSort}
-                count={0} onCreate={() => setCreating(true)} />
+                count={0} onCreate={() => setCreating(true)} onImport={importPack} importing={importing} />
         <div className="lib__empty">
           <Empty
             icon="library"
@@ -70,7 +98,7 @@ export function Library() {
   return (
     <>
       <TopBar query={query} onQuery={setQuery} sort={sort} onSort={setSort}
-              count={ordered.length} onCreate={() => setCreating(true)} />
+              count={ordered.length} onCreate={() => setCreating(true)} onImport={importPack} importing={importing} />
 
       <div className="lib u-scroll">
         {focus && (
@@ -119,9 +147,10 @@ export function Library() {
 
 /* ---- Kopfzeile ------------------------------------------------------- */
 
-function TopBar({ query, onQuery, sort, onSort, count, onCreate }: {
+function TopBar({ query, onQuery, sort, onSort, count, onCreate, onImport, importing }: {
   query: string; onQuery: (v: string) => void;
   sort: Sort; onSort: (s: Sort) => void; count: number; onCreate: () => void;
+  onImport: () => void; importing: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
 
@@ -170,6 +199,10 @@ function TopBar({ query, onQuery, sort, onSort, count, onCreate }: {
         ]}
       />
 
+      <Button icon="download" onClick={onImport} disabled={importing}
+              title="Modpack (.mrpack von Modrinth oder .zip von CurseForge) als neue Instanz importieren">
+        {importing ? "Importiert…" : "Importieren"}
+      </Button>
       <Button tone="primary" icon="plus" onClick={onCreate}>Neu</Button>
     </header>
   );

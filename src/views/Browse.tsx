@@ -5,7 +5,7 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Empty, Segmented } from "../components/ui";
 import { ago, compact } from "../lib/format";
-import type { AiStatus, ProjectType, SearchIntent, SearchResult } from "../lib/types";
+import type { AiStatus, Instance, ModVersion, ProjectType, SearchIntent, SearchResult } from "../lib/types";
 import "./browse.css";
 
 /* Modrinth und CurseForge liefern beide 20 Treffer je Seite -- beide
@@ -25,6 +25,14 @@ const TYPES: { value: ProjectType; label: string }[] = [
    ohne diese Filter -- sonst findet man Mods, die (noch) nicht fuer die
    eigene Version da sind, ueberhaupt nicht. */
 type Scope = "passend" | "alle";
+type Sort = "relevance" | "downloads" | "follows" | "updated" | "newest";
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "relevance", label: "Relevanz" },
+  { value: "downloads", label: "Downloads" },
+  { value: "follows",   label: "Beliebt" },
+  { value: "updated",   label: "Aktualisiert" },
+  { value: "newest",    label: "Neu" },
+];
 const SCOPES: { value: Scope; label: string }[] = [
   { value: "passend", label: "Passend" },
   { value: "alle",    label: "Alle Versionen" },
@@ -38,14 +46,17 @@ function fits(r: SearchResult, mc: string, loader: string): boolean {
   return !r.loaders.length || r.loaders.includes(loader as SearchResult["loaders"][number]);
 }
 
-export function Browse() {
+export function Browse({ target: start }: { target?: string } = {}) {
   const instances = useApp((s) => s.instances);
   const notify = useApp((s) => s.notify);
+  const reloadInstances = useApp((s) => s.reloadInstances);
+  const go = useApp((s) => s.go);
 
   const [query, setQuery] = useState("");
   const [type, setType] = useState<ProjectType>("mod");
   const [scope, setScope] = useState<Scope>("passend");
-  const [target, setTarget] = useState<string>(instances[0]?.id ?? "");
+  const [sort, setSort] = useState<Sort>("relevance");
+  const [target, setTarget] = useState<string>(start ?? instances[0]?.id ?? "");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -65,14 +76,15 @@ export function Browse() {
   useEffect(() => { void api.ai.status().then(setAi).catch(() => setAi(null)); }, []);
 
   const inst = instances.find((i) => i.id === target);
-  const alle = scope === "alle";
+  /* Ein Modpack wird eine eigene Instanz -- das Ziel spielt fuer die Suche keine Rolle. */
+  const alle = scope === "alle" || type === "modpack";
   const mcFilter = alle ? null : inst?.mc_version ?? null;
   const loaderFilter = alle || type === "shader" ? null : inst?.loader ?? null;
 
   /* Ein neuer Suchbegriff, Inhaltstyp oder Ziel faengt wieder bei Seite 0
      an -- sonst stuende man nach dem Umschalten mitten in einer Trefferliste,
      die es fuer die neue Suche vielleicht gar nicht mehr gibt. */
-  useEffect(() => { setPage(0); }, [query, type, mcFilter, loaderFilter]);
+  useEffect(() => { setPage(0); }, [query, type, mcFilter, loaderFilter, sort]);
 
   /* Eingabe entprellen: erst 280 ms nach dem letzten Tastendruck suchen.
      Das haelt die Trefferliste ruhig und spart Anfragen. Seite wechseln
@@ -84,23 +96,28 @@ export function Browse() {
     setLoading(true);
     timer.current = window.setTimeout(() => {
       void api.mods
-        .search(query, mcFilter, loaderFilter, type, page)
+        .search(query, mcFilter, loaderFilter, type, page, sort)
         .then((r) => { if (!cancelled) { setResults(r.results); setTotal(r.total); } })
         .catch(() => { if (!cancelled) { setResults([]); setTotal(0); } })
         .finally(() => { if (!cancelled) setLoading(false); });
     }, 280);
     return () => { cancelled = true; window.clearTimeout(timer.current); };
-  }, [query, type, mcFilter, loaderFilter, page]);
+  }, [query, type, mcFilter, loaderFilter, page, sort]);
 
-  async function install(r: SearchResult) {
+  async function install(r: SearchResult, ziel?: Instance, fassung?: string) {
+    if (r.project_type === "modpack") return installPack(r, fassung);
+    const inst = ziel ?? instances.find((i) => i.id === target);
     if (!inst) {
       notify({ kind: "warn", title: "Keine Zielinstanz", detail: "Wähle oben aus, wohin installiert wird." });
       return;
     }
     setInstalling(r.project_id);
     try {
-      const versions = await api.mods.versions(r.project_id, inst.mc_version, r.project_type === "shader" ? null : inst.loader, r.provider);
-      const best = versions.find((v) => v.release_type === "release") ?? versions[0];
+      /* Eine im Detailblatt gewaehlte Fassung gilt, auch wenn sie laut Portal
+         nicht zur Instanz passt -- der Nutzer hat sie bewusst ausgesucht. */
+      const versions = fassung ? [] : await api.mods.versions(r.project_id, inst.mc_version, r.project_type === "shader" ? null : inst.loader, r.provider);
+      const best = fassung ? { version_id: fassung }
+        : versions.find((v) => v.release_type === "release") ?? versions[0];
       if (!best) {
         notify({ kind: "warn", title: `${r.title}: keine passende Version`,
                  detail: `Für ${inst.mc_version}${r.project_type === "shader" ? "" : ` · ${inst.loader}`} gibt es keine Datei. Wähle eine andere Instanz als Ziel.` });
@@ -130,6 +147,35 @@ export function Browse() {
                detail: `in ${inst.name}` });
     } catch (e) {
       notify({ kind: "risk", title: "Installation fehlgeschlagen", detail: String(e) });
+    } finally {
+      setInstalling(null);
+    }
+  }
+
+  /* Ein Modpack ist eine eigene Instanz, kein Zusatz fuer die gewaehlte. */
+  async function installPack(r: SearchResult, fassung?: string) {
+    if (r.provider !== "modrinth") {
+      notify({ kind: "warn", title: `${r.title}: nur Modrinth-Modpacks`,
+               detail: "Lade das Paket herunter und importiere es in der Bibliothek." });
+      return;
+    }
+    setInstalling(r.project_id);
+    try {
+      const versions = fassung ? [] : await api.mods.versions(r.project_id, alle ? null : mcFilter, null, r.provider);
+      const best = fassung ? { version_id: fassung }
+        : versions.find((v) => v.release_type === "release") ?? versions[0];
+      if (!best) {
+        notify({ kind: "warn", title: `${r.title}: keine passende Version`,
+                 detail: mcFilter ? `Für ${mcFilter} gibt es keine Fassung. Stelle oben auf „Alle“.` : undefined });
+        return;
+      }
+      notify({ kind: "info", title: `${r.title} wird installiert…`, detail: "Neue Instanz mit allen Mods und Loader." });
+      const neu = await api.modpacks.installModrinth(best.version_id);
+      await reloadInstances();
+      notify({ kind: "ok", title: `${neu.name} angelegt`, detail: `${neu.mc_version} · ${neu.loader}` });
+      go({ name: "instance", id: neu.id });
+    } catch (e) {
+      notify({ kind: "risk", title: "Modpack-Installation fehlgeschlagen", detail: String(e) });
     } finally {
       setInstalling(null);
     }
@@ -176,7 +222,7 @@ export function Browse() {
           />
         </div>
 
-        <label className="browse__target">
+        {type !== "modpack" && <label className="browse__target">
           <span>Ziel</span>
           <select className="input" value={target}
                   onChange={(e) => setTarget(e.target.value)}
@@ -187,14 +233,20 @@ export function Browse() {
               </option>
             ))}
           </select>
-        </label>
+        </label>}
       </header>
 
       <div className="browse__filters">
         <Segmented label="Inhaltstyp" value={type} onChange={setType} options={TYPES} />
-        <Segmented label="Versionen" value={scope} onChange={setScope} options={SCOPES} />
+        {type !== "modpack" && <Segmented label="Versionen" value={scope} onChange={setScope} options={SCOPES} />}
+        <select className="input browse__sort" value={sort} aria-label="Sortierung"
+                onChange={(e) => setSort(e.target.value as Sort)}>
+          {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </select>
         {alle ? (
-          <span className="browse__scope">ohne Versions- und Loader-Filter</span>
+          <span className="browse__scope">{type === "modpack"
+            ? "Modpacks werden als neue Instanz installiert"
+            : "ohne Versions- und Loader-Filter"}</span>
         ) : inst && (
           <span className="browse__scope">
             {type === "shader" ? "Shaderpakete für " : "gefiltert auf "}
@@ -278,7 +330,7 @@ export function Browse() {
                   <span><Icon name="download" size={12} />{compact(r.downloads)}</span>
                   <span><Icon name="clock" size={12} />{ago(r.updated_at)}</span>
                   {r.server_side === "required" && <Badge>serverseitig</Badge>}
-                  {alle && inst && !fits(r, inst.mc_version, inst.loader) && (
+                  {alle && type !== "modpack" && inst && !fits(r, inst.mc_version, inst.loader) && (
                     <Badge tone="warn" title={`Laut Portal nicht für ${inst.name}`}>
                       nicht für {inst.mc_version}
                     </Badge>
@@ -317,14 +369,42 @@ export function Browse() {
         )}
       </div>
 
-      {selected && <Details item={selected} onClose={() => setSelected(null)} />}
+      {selected && <Details item={selected} onClose={() => setSelected(null)}
+                            instances={instances} target={target}
+                            installing={installing === selected.project_id}
+                            onInstall={(ziel, fassung) => void install(selected, ziel, fassung)} />}
     </>
   );
 }
 
 /* ---- Detailblatt ----------------------------------------------------- */
 
-function Details({ item, onClose }: { item: SearchResult; onClose: () => void }) {
+function Details({ item, onClose, instances, target, installing, onInstall }: {
+  item: SearchResult; onClose: () => void;
+  instances: Instance[]; target: string; installing: boolean;
+  onInstall: (ziel: Instance | undefined, fassung: string | undefined) => void;
+}) {
+  const pack = item.project_type === "modpack";
+  const shader = item.project_type === "shader";
+  const [ziel, setZiel] = useState(target);
+  const [alleFassungen, setAlleFassungen] = useState(false);
+  const [fassungen, setFassungen] = useState<ModVersion[] | null>(null);
+  const [fassung, setFassung] = useState("");
+  const inst = instances.find((i) => i.id === ziel);
+
+  /* Fassungen passend zum Ziel -- oder alle, wenn der Nutzer es so will. */
+  useEffect(() => {
+    let weg = false;
+    setFassungen(null);
+    setFassung("");
+    const mc = pack || alleFassungen ? null : inst?.mc_version ?? null;
+    const loader = pack || shader || alleFassungen ? null : inst?.loader ?? null;
+    api.mods.versions(item.project_id, mc, loader, item.provider)
+      .then((v) => { if (!weg) { setFassungen(v); setFassung(v.find((x) => x.release_type === "release")?.version_id ?? v[0]?.version_id ?? ""); } })
+      .catch(() => { if (!weg) setFassungen([]); });
+    return () => { weg = true; };
+  }, [item.project_id, item.provider, ziel, alleFassungen, pack, shader, inst?.mc_version, inst?.loader]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
@@ -357,8 +437,50 @@ function Details({ item, onClose }: { item: SearchResult; onClose: () => void })
           <div><dt>Server</dt><dd>{item.server_side}</dd></div>
         </dl>
 
+        <section className="sheet__install">
+          {!pack && (
+            <label>
+              <span>Ziel</span>
+              <select className="input" value={ziel} onChange={(e) => setZiel(e.target.value)}>
+                {instances.map((i) => (
+                  <option key={i.id} value={i.id}>{i.name} · {i.mc_version} · {i.loader}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            <span>Fassung</span>
+            <select className="input" value={fassung} disabled={!fassungen?.length}
+                    onChange={(e) => setFassung(e.target.value)}>
+              {fassungen === null && <option>wird geladen…</option>}
+              {fassungen?.length === 0 && <option>keine passende Fassung</option>}
+              {fassungen?.map((v) => (
+                <option key={v.version_id} value={v.version_id}>
+                  {v.version_number} · {v.game_versions.slice(-2).join(", ")}
+                  {v.release_type !== "release" ? ` · ${v.release_type}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!pack && (
+            <label className="sheet__check">
+              <input type="checkbox" checked={alleFassungen}
+                     onChange={(e) => setAlleFassungen(e.target.checked)} />
+              <span>Auch Fassungen für andere Versionen zeigen</span>
+            </label>
+          )}
+          <Button tone="primary" icon="download" busy={installing}
+                  disabled={!fassung || fassungen === null || (!pack && !inst)}
+                  onClick={() => onInstall(inst, fassung)}>
+            {pack ? "Als neue Instanz installieren" : `In ${inst?.name ?? "…"} installieren`}
+          </Button>
+        </section>
+
         <div className="sheet__chips">
-          {item.game_versions.map((v) => <Badge key={v}>{v}</Badge>)}
+          {/* Nur die neuesten Releases -- sonst stehen hier Hunderte Snapshots. */}
+          {item.game_versions.filter((v) => /^\d+(\.\d+)+$/.test(v)).slice(-12).reverse()
+            .map((v) => <Badge key={v}>{v}</Badge>)}
+          {item.game_versions.length > 12 && <Badge>… und ältere</Badge>}
           {item.loaders.map((l) => <Badge key={l} tone="accent">{l}</Badge>)}
         </div>
       </aside>

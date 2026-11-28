@@ -31,7 +31,7 @@ export function App() {
       <main className="shell__main" key={edition + view.name + ("id" in view ? view.id : "")}>
         {view.name === "library"  && <Library />}
         {view.name === "instance" && <InstanceDetail id={view.id} />}
-        {view.name === "browse"   && <Browse />}
+        {view.name === "browse"   && <Browse target={view.target} />}
         {view.name === "assistant" && <Assistant />}
         {view.name === "servers"  && <Servers />}
         {view.name === "settings" && <Settings />}

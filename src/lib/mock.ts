@@ -516,7 +516,15 @@ const handlers: Record<string, (a: any) => unknown> = {
     release_type: "release", downloads: 880_000, published_at: "2026-09-18T00:00:00Z",
     game_versions: ["1.21.4"], loaders: ["fabric"], filename: "sodium-0.6.9.jar",
     size_bytes: 912_000, sha1: null, dependencies: [],
+  }, {
+    version_id: "v-0", provider: "modrinth", name: "Sodium 0.6.8-beta",
+    version_number: "0.6.8-beta", changelog: null,
+    release_type: "beta", downloads: 120_000, published_at: "2026-08-30T00:00:00Z",
+    game_versions: ["1.21.3", "1.21.4"], loaders: ["fabric"], filename: "sodium-0.6.8.jar",
+    size_bytes: 905_000, sha1: null, dependencies: [],
   }],
+
+  pick_modpack_file: () => null,
 
   get_versions: (): VersionEntry[] => MANIFEST,
 

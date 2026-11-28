@@ -158,3 +158,4 @@
 @media (max-width: 720px) {
   .assist__chips { display: none; }
 }
+.browse__sort { width: auto; min-width: 9rem; }

@@ -10,6 +10,8 @@ import "./create.css";
 const LOADERS: { value: Loader; label: string; detail: string }[] = [
   { value: "fabric",  label: "Fabric",  detail: "Größte Mod-Auswahl, kurz nach jeder neuen Version verfügbar." },
   { value: "quilt",   label: "Quilt",   detail: "Abspaltung von Fabric. Nimmt die meisten Fabric-Mods an." },
+  { value: "neoforge", label: "NeoForge", detail: "Nachfolger von Forge, für große Mods und Modpacks ab 1.20.2." },
+  { value: "forge",   label: "Forge",   detail: "Der Klassiker. Installation dauert etwas länger (ab 1.13)." },
   { value: "vanilla", label: "Ohne",    detail: "Reines Minecraft. Mods lassen sich später nicht nachrüsten." },
 ];
 
@@ -72,7 +74,9 @@ export function CreateInstance({ onClose }: { onClose: () => void }) {
       // Ohne installierten Loader startet die Instanz als Vanilla — genau
       // der Fehler, der hier schon einmal für Verwirrung gesorgt hat.
       if (loader !== "vanilla") {
-        setStep(`${loader} wird installiert…`);
+        setStep(loader === "forge" || loader === "neoforge"
+          ? `${loader === "forge" ? "Forge" : "NeoForge"} wird installiert… (kann eine Minute dauern)`
+          : `${loader} wird installiert…`);
         const fassungen = await api.manifest.loaderVersions(loader, picked);
         // Erst die als "stabil" markierte, sonst wenigstens die erste --
         // nie das ganze Objekt weiterreichen, das Backend will nur die

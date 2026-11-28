@@ -132,9 +132,9 @@ export const lan = {
 /* ---- Mods ------------------------------------------------------------ */
 export const mods = {
   search: (query: string, gameVersion: string | null, loader: Loader | null,
-           projectType: ProjectType, page: number) =>
+           projectType: ProjectType, page: number, sort?: string) =>
             call<{ results: SearchResult[]; total: number }>(
-              "search_mods", { query, gameVersion, loader, projectType, page }),      // 0.1.3
+              "search_mods", { query, gameVersion, loader, projectType, page, sort: sort ?? null }), // 0.1.3
   versions: (projectId: string, gameVersion: string | null, loader: Loader | null,
              provider?: string) =>
               call<ModVersion[]>("get_mod_versions", { projectId, gameVersion, loader, provider }), // 0.1.3
@@ -166,6 +166,10 @@ export const modpacks = {
   preview: (path: string) => call<{ name: string; version: string; mod_count: number }>(
                                "preview_modpack", { path }),                           // 0.1.3
   import:  (path: string) => call<Instance>("import_modpack", { path }),               // 0.1.3
+  /** Dateiauswahl für ein .mrpack oder CurseForge-.zip; null bei Abbruch. */
+  pick:    () => call<string | null>("pick_modpack_file"),
+  /** Modpack-Fassung von Modrinth als neue Instanz anlegen. */
+  installModrinth: (versionId: string) => call<Instance>("install_modrinth_modpack", { versionId }),
   /** Schreibt ein .mrpack in den Downloads-Ordner (Import in der Modrinth App); gibt den Pfad zurück. */
   exportModrinth: (instanceId: string) => call<string>("export_for_modrinth", { instanceId }),
   export:  (instanceId: string, options: Record<string, unknown>, outputPath: string) =>

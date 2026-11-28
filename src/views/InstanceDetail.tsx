@@ -99,13 +99,18 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
   const [mods, setMods] = useState<InstalledMod[] | null>(null);
   const [filter, setFilter] = useState("");
 
+  const go = useApp((s) => s.go);
   const load = () => void api.mods.installed(id).then(setMods);
   useEffect(load, [id]);
+
+  /* Direkt nach "Entdecken", mit dieser Instanz als Ziel. */
+  const add = () => go({ name: "browse", target: id });
 
   if (!mods) return <div className="inst__load"><span className="btn__spin" /></div>;
   if (!mods.length) {
     return <Empty icon="puzzle" title="Keine Mods installiert"
-                  detail="Unter „Entdecken“ findest du Mods für diese Instanz." />;
+                  detail="Unter „Entdecken“ findest du Mods für diese Instanz."
+                  action={<Button tone="primary" icon="plus" onClick={add}>Mods hinzufügen</Button>} />;
   }
 
   const shown = filter
@@ -119,12 +124,13 @@ function Mods({ id, notify }: { id: string; notify: (t: any) => void }) {
         <input className="input" type="search" placeholder="Mods filtern…"
                value={filter} onChange={(e) => setFilter(e.target.value)}
                aria-label="Mods filtern" />
+        <Button size="sm" icon="plus" onClick={add}>Hinzufügen</Button>
         {outdated.length > 0 && (
           <Button tone="primary" size="sm" icon="refresh"
                   onClick={() => void api.mods.updateAll(id).then(() => {
                     notify({ kind: "ok", title: `${outdated.length} Mods aktualisiert` });
                     load();
-                  })}>
+                  }).catch((e) => notify({ kind: "risk", title: "Aktualisieren fehlgeschlagen", detail: String(e) }))}>
             {outdated.length} Update{outdated.length === 1 ? "" : "s"}
           </Button>
         )}

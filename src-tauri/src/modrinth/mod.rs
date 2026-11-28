@@ -278,6 +278,33 @@ pub async fn search(
     search_in(query, game_version, loader, project_type, &[], page).await
 }
 
+/// Suche mit gewaehlter Reihenfolge (`downloads`, `follows`, `newest`,
+/// `updated`; alles andere ist Relevanz).
+pub async fn search_sorted(
+    query: &str,
+    game_version: Option<&str>,
+    loader: Option<&str>,
+    project_type: &str,
+    page: u32,
+    sort: Option<&str>,
+) -> Result<SearchPage> {
+    search_inner(query, game_version, loader, project_type, &[], page, sort_index(query, sort)).await
+}
+
+/// Der `index`-Parameter fuer Modrinth. Ohne Suchwort nach Beliebtheit --
+/// sonst kaeme eine willkuerliche Reihenfolge.
+fn sort_index(query: &str, sort: Option<&str>) -> &'static str {
+    match sort {
+        Some("downloads") => "&index=downloads",
+        Some("follows") => "&index=follows",
+        Some("newest") => "&index=newest",
+        Some("updated") => "&index=updated",
+        Some("relevance") if !query.trim().is_empty() => "",
+        _ if query.trim().is_empty() => "&index=downloads",
+        _ => "",
+    }
+}
+
 /// Suche mit Kategorien.
 ///
 /// Der Unterschied ist erheblich: „optimization" als Volltext findet Mods,
@@ -292,10 +319,19 @@ pub async fn search_in(
     categories: &[String],
     page: u32,
 ) -> Result<SearchPage> {
+    search_inner(query, game_version, loader, project_type, categories, page, sort_index(query, None)).await
+}
+
+async fn search_inner(
+    query: &str,
+    game_version: Option<&str>,
+    loader: Option<&str>,
+    project_type: &str,
+    categories: &[String],
+    page: u32,
+    index: &str,
+) -> Result<SearchPage> {
     const PER_PAGE: u32 = 20;
-    // Ohne Suchwort nach Beliebtheit ordnen -- sonst kaeme eine
-    // willkuerliche Reihenfolge.
-    let index = if query.trim().is_empty() { "&index=downloads" } else { "" };
     let url = format!(
         "{BASE}/search?query={}&limit={PER_PAGE}&offset={}{index}&facets={}",
         urlencode(query),
@@ -455,5 +491,19 @@ mod tests {
         assert_eq!(r.categories, vec!["optimization"]);
         // Leere Symboladresse gilt als keine.
         assert!(r.icon_url.is_none());
+    }
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::sort_index;
+
+    #[test]
+    fn reihenfolge_wird_uebersetzt() {
+        assert_eq!(sort_index("sodium", None), "");
+        assert_eq!(sort_index("", None), "&index=downloads");
+        assert_eq!(sort_index("", Some("relevance")), "&index=downloads");
+        assert_eq!(sort_index("x", Some("newest")), "&index=newest");
+        assert_eq!(sort_index("x", Some("boese&index=1")), "");
     }
 }

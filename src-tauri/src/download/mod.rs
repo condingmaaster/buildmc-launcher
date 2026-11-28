@@ -65,8 +65,17 @@ pub async fn fetch_all(
 ) -> Result<()> {
     let pending: Vec<Item> = items
         .into_iter()
+        // Ohne Adresse hat der Forge-Installer die Datei selbst erzeugt --
+        // vorhanden genuegt, nachladen geht ohnehin nicht.
+        .filter(|i| !(i.url.is_empty() && i.target.is_file()))
         .filter(|i| !is_satisfied(i, verify))
         .collect();
+    if let Some(fehlt) = pending.iter().find(|i| i.url.is_empty()) {
+        return Err(Error::other(format!(
+            "{} fehlt und lässt sich nicht herunterladen -- Loader bitte neu installieren",
+            fehlt.target.display()
+        )));
+    }
 
     let total = pending.len() as u64;
     if total == 0 {
