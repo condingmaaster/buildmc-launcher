@@ -58,6 +58,12 @@ fn load(instance_id: &str) -> Result<Store> {
     }
 }
 
+/// Serialisiert load-modify-save der Profildatei (parallele Befehle verlieren sonst Eintraege).
+fn schreibsperre() -> std::sync::MutexGuard<'static, ()> {
+    static L: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    L.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn base(filename: &str) -> &str {
     filename.strip_suffix(".disabled").unwrap_or(filename)
 }
@@ -82,6 +88,7 @@ pub fn save_current(instance_id: &str, name: &str) -> Result<()> {
     }
     prof.on.sort();
     prof.off.sort();
+    let _g = schreibsperre();
     let mut st = load(instance_id)?;
     st.profiles.retain(|p| !p.name.eq_ignore_ascii_case(name) && p.name != name);
     if st.profiles.len() >= MAX_PROFILES {
@@ -92,6 +99,7 @@ pub fn save_current(instance_id: &str, name: &str) -> Result<()> {
 }
 
 pub fn delete(instance_id: &str, name: &str) -> Result<()> {
+    let _g = schreibsperre();
     let mut st = load(instance_id)?;
     let before = st.profiles.len();
     st.profiles.retain(|p| p.name != name);
