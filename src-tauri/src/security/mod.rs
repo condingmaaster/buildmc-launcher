@@ -151,7 +151,7 @@ pub async fn verify_instance(instance_id: &str) -> Result<Vec<FileVerdict>> {
     use futures::stream::{self, StreamExt};
 
     let dir = crate::mods::mods_dir(instance_id)?;
-    let mut cache = load_cache();
+    let cache = load_cache();
 
     // Ordner lesen und jede Datei hashen ist blockierendes Dateisystem-E/A
     // -- direkt in einer async-Funktion ausgefuehrt, haette es einen der
@@ -205,8 +205,13 @@ pub async fn verify_instance(instance_id: &str) -> Result<Vec<FileVerdict>> {
         .into_iter()
         .collect::<Result<Vec<_>>>()?;
 
-    for v in &neu {
-        cache.entries.insert(v.sha1.clone(), v.clone());
+    // Frisch laden: waehrend der Minuten im Netz kann der Nutzer eine
+    // Ausnahme gesetzt haben, die der alte Stand sonst wieder loeschte.
+    // "Nicht geprueft" (Ratenlimit, Netzfehler, kein Schluessel) kommt nicht
+    // in den Speicher -- sonst wuerde die Datei nie wieder geprueft.
+    let mut cache = load_cache();
+    for v in neu.iter().filter(|v| !v.reason.starts_with("Nicht geprüft")) {
+        cache.entries.entry(v.sha1.clone()).or_insert_with(|| v.clone());
     }
     save_cache(&cache)?;
 

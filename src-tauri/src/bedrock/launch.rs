@@ -125,7 +125,19 @@ pub fn start(
     {
         let id = instance_id.to_string();
         std::thread::spawn(move || {
-            let status = shared.lock().map(|mut c| c.wait()).ok();
+            // Wie in launch/process.rs: nicht mit wait() auf der Sperre
+            // schlafen, sonst kommt stop() nie an den Prozess heran.
+            let status = loop {
+                let r = match shared.lock() {
+                    Ok(mut c) => c.try_wait(),
+                    Err(_) => break None,
+                };
+                match r {
+                    Ok(Some(s)) => break Some(Ok(s)),
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(250)),
+                    Err(e) => break Some(Err(e)),
+                }
+            };
             let played = started_instant.elapsed().as_secs();
 
             if let Ok(mut reg) = registry().lock() {

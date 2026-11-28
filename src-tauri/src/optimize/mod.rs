@@ -194,7 +194,13 @@ pub fn options(level: Level, pacing: Pacing) -> BTreeMap<&'static str, String> {
 /// Minecraft speichert dort auch Tastenbelegungen, Lautstaerke und
 /// Sprachwahl. Die Datei zu ueberschreiben wuerde das alles verwerfen.
 pub fn merge_options(path: &std::path::Path, level: Level, pacing: Pacing) -> Result<usize> {
-    let existing = std::fs::read_to_string(path).unwrap_or_default();
+    // Nur "gibt es noch nicht" heisst leer. Ein anderer Lesefehler darf nicht
+    // dazu fuehren, Tastenbelegung, Sprache und Lautstaerke zu ueberschreiben.
+    let existing = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(crate::Error::other(format!("options.txt nicht lesbar: {e}"))),
+    };
     let wanted = options(level, pacing);
 
     let mut lines: Vec<String> = Vec::new();
@@ -219,7 +225,7 @@ pub fn merge_options(path: &std::path::Path, level: Level, pacing: Pacing) -> Re
     }
 
     crate::paths::ensure_parent(path)?;
-    std::fs::write(path, lines.join("\n") + "\n")?;
+    crate::loader::write_atomic(path, (lines.join("\n") + "\n").as_bytes())?;
     Ok(wanted.len())
 }
 

@@ -43,6 +43,16 @@ fn file() -> Result<PathBuf> {
     Ok(paths::root()?.join("secrets.json"))
 }
 
+/// Atomar und mit engen Rechten schreiben: eine abgebrochene Schreibung
+/// liesse sonst alle Schluessel (Mistral, CurseForge, VirusTotal) verschwinden.
+fn write_secrets(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    let tmp = path.with_extension("json.part");
+    std::fs::write(&tmp, bytes)?;
+    restrict(&tmp)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
 pub fn load() -> Secrets {
     file()
         .ok()
@@ -88,8 +98,7 @@ pub fn store_curseforge_key(key: Option<&str>) -> Result<()> {
         .map(str::trim)
         .filter(|k| !k.is_empty())
         .map(str::to_string);
-    std::fs::write(&path, serde_json::to_vec_pretty(&secrets)?)?;
-    restrict(&path)?;
+    write_secrets(&path, &serde_json::to_vec_pretty(&secrets)?)?;
     Ok(())
 }
 
@@ -105,8 +114,7 @@ pub fn store_virustotal_key(key: Option<&str>) -> Result<()> {
         .map(str::trim)
         .filter(|k| !k.is_empty())
         .map(str::to_string);
-    std::fs::write(&path, serde_json::to_vec_pretty(&secrets)?)?;
-    restrict(&path)?;
+    write_secrets(&path, &serde_json::to_vec_pretty(&secrets)?)?;
     Ok(())
 }
 
@@ -141,8 +149,7 @@ pub fn store(key: Option<&str>) -> Result<()> {
         .filter(|k| !k.is_empty())
         .map(str::to_string);
 
-    std::fs::write(&path, serde_json::to_vec_pretty(&secrets)?)?;
-    restrict(&path)?;
+    write_secrets(&path, &serde_json::to_vec_pretty(&secrets)?)?;
     Ok(())
 }
 

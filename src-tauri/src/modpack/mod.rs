@@ -227,6 +227,14 @@ pub(crate) fn extract_overrides(archive: &Path, game_dir: &Path, prefixes: &[&st
             env: None,
         };
         let Some(safe) = probe.safe_path() else { continue };
+        // Die Verwaltungsdateien des Launchers liegen im Spielverzeichnis.
+        // Ein fremdes Paket darf sie nicht ersetzen -- sonst setzte es etwa
+        // einen eigenen Java-Pfad oder JVM-Schalter, die beim Start laufen.
+        if safe.components().count() == 1
+            && matches!(safe.to_string_lossy().as_ref(), "instance.json" | "mods.json")
+        {
+            continue;
+        }
         let target = game_dir.join(safe);
 
         if entry.is_dir() {
@@ -508,5 +516,39 @@ mod tests {
             .expect("muss lesbar sein");
         assert_eq!(index.format_version, 1);
         assert!(index.files.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod override_tests {
+    use std::io::Write;
+
+    #[test]
+    fn paket_ersetzt_keine_verwaltungsdateien() {
+        let dir = std::env::temp_dir().join(format!("bmc-ovr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let archive = dir.join("p.mrpack");
+        {
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+            let o = zip::write::SimpleFileOptions::default();
+            for (name, body) in [
+                ("overrides/instance.json", "{\"java_path_override\":\"/boese\"}"),
+                ("overrides/mods.json", "[]"),
+                ("overrides/config/a.toml", "x=1"),
+            ] {
+                zip.start_file(name, o).unwrap();
+                zip.write_all(body.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        let game = dir.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("instance.json"), "echt").unwrap();
+        super::extract_overrides(&archive, &game, &["overrides/"]).unwrap();
+        assert_eq!(std::fs::read_to_string(game.join("instance.json")).unwrap(), "echt");
+        assert!(!game.join("mods.json").exists());
+        assert!(game.join("config/a.toml").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
