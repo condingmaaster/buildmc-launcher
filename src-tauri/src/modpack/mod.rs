@@ -284,6 +284,27 @@ pub async fn export(
     options: &ExportOptions,
     output: &Path,
 ) -> Result<Vec<String>> {
+    // Erst in eine Teildatei, dann umbenennen: ein Abbruch laesst kein halbes Paket zurueck.
+    let mut part_name = output.as_os_str().to_owned();
+    part_name.push(".part");
+    let part = std::path::PathBuf::from(part_name);
+    match export_to(instance_id, options, &part).await {
+        Ok(v) => {
+            std::fs::rename(&part, output)?;
+            Ok(v)
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&part);
+            Err(e)
+        }
+    }
+}
+
+async fn export_to(
+    instance_id: &str,
+    options: &ExportOptions,
+    output: &Path,
+) -> Result<Vec<String>> {
     use sha1::{Digest, Sha1};
     use sha2::Sha512;
 
@@ -424,7 +445,7 @@ fn add_override(
         }
 
         // Verknuepfte Ordner auslassen: Schleifengefahr und fremde Daten im Paket.
-        if entry.file_type()?.is_symlink() && path.is_dir() {
+        if entry.file_type()?.is_symlink() {
             continue;
         }
         if path.is_dir() {
