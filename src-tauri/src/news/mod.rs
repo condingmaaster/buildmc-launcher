@@ -92,6 +92,14 @@ pub async fn headlines(force: bool) -> Vec<NewsItem> {
     }
 
     if let Ok(mut guard) = cache().lock() {
+        // Ganz ohne Antwort (offline) den alten Stand behalten statt 30 Minuten
+        // lang eine leere Liste zu merken.
+        if mixed.is_empty() {
+            if let Some(old) = guard.as_ref() {
+                return old.items.clone();
+            }
+            return mixed;
+        }
         *guard = Some(Cache { items: mixed.clone(), fetched: Instant::now() });
     }
 
@@ -145,7 +153,7 @@ pub async fn insights() -> Result<Vec<Insight>> {
         }
     }
 
-    // 2. Abstuerze, die noch niemand angesehen hat.
+    // 2. Absturz im letzten Lauf (verschwindet mit dem nächsten Start).
     for instance in &instances {
         if let Ok(Some(d)) = crate::launch::analyze_instance(&instance.id) {
             out.push(Insight {

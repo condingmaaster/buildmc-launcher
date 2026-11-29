@@ -482,10 +482,18 @@ function HorizonModsPanel({ instance, running }: { instance: RustInstance; runni
   const [mods, setMods] = useState<HorizonMod[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
 
-  const load = useCallback(() => void api.horizonMods.list(instance.id).then(setMods).catch((e) => {
-    setMods([]);
-    notify({ kind: "risk", title: "Mods ließen sich nicht lesen", detail: String(e) });
-  }), [instance.id, notify]);
+  // Nur die jüngste Antwort zählt -- schnelles Umschalten kann sie vertauschen.
+  const seq = useRef(0);
+  const load = useCallback(() => {
+    const n = ++seq.current;
+    void api.horizonMods.list(instance.id)
+      .then((m) => { if (n === seq.current) setMods(m); })
+      .catch((e) => {
+        if (n !== seq.current) return;
+        setMods([]);
+        notify({ kind: "risk", title: "Mods ließen sich nicht lesen", detail: String(e) });
+      });
+  }, [instance.id, notify]);
   useEffect(() => { load(); }, [load]);
 
   async function run(what: Promise<unknown>, fail: string) {

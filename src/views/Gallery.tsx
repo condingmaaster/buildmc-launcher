@@ -25,9 +25,23 @@ const key = (s: Shot) => `${s.instance_id}/${s.file}`;
 /* Vorschauen über Kacheln und Großansicht hinweg merken; begrenzt, damit
    der Speicher nicht mit jedem Durchblättern wächst. */
 const cache = new Map<string, string>();
+/** Obergrenze in Zeichen (≈ Bytes) -- ein einzelnes Bild kann 20 MB haben. */
+const CACHE_CHARS = 160 * 1024 * 1024;
+let cached = 0;
 function remember(k: string, v: string) {
+  const old = cache.get(k);
+  if (old) { cached -= old.length; cache.delete(k); }
   cache.set(k, v);
-  if (cache.size > 120) cache.delete(cache.keys().next().value as string);
+  cached += v.length;
+  while ((cache.size > 120 || cached > CACHE_CHARS) && cache.size > 1) {
+    const first = cache.keys().next().value as string;
+    cached -= cache.get(first)!.length;
+    cache.delete(first);
+  }
+}
+function forget(k: string) {
+  const old = cache.get(k);
+  if (old) { cached -= old.length; cache.delete(k); }
 }
 function preview(s: Shot): Promise<string> {
   const hit = cache.get(key(s));
@@ -76,7 +90,7 @@ export function Gallery() {
   async function remove(s: Shot) {
     try {
       await api.screenshots.remove(s.instance_id, s.file);
-      cache.delete(key(s));
+      forget(key(s));
       notify({ kind: "ok", title: "Screenshot gelöscht" });
       setList((l) => l?.filter((x) => key(x) !== key(s)) ?? l);
       setOpen((i) => (i === null ? null : visible.length <= 1 ? null : Math.min(i, visible.length - 2)));

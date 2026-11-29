@@ -53,9 +53,24 @@ fn game_dir(instance_id: &str) -> Result<PathBuf> {
 /// Liest `mod.<id>:true|false`; andere Zeilen (Tastenbelegungen) bleiben
 /// beim Schreiben unverändert stehen.
 fn read_settings(dir: &Path) -> (BTreeMap<String, bool>, Vec<String>) {
+    let text = std::fs::read_to_string(dir.join(SETTINGS)).unwrap_or_default();
+    parse_settings(&text)
+}
+
+/// Zum Schreiben: eine vorhandene, aber unlesbare Datei (fremde Kodierung)
+/// ist ein Fehler -- sonst gingen beim Neuschreiben die Tastenbelegungen verloren.
+fn read_settings_strict(dir: &Path) -> Result<(BTreeMap<String, bool>, Vec<String>)> {
+    match std::fs::read_to_string(dir.join(SETTINGS)) {
+        Ok(text) => Ok(parse_settings(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((BTreeMap::new(), Vec::new())),
+        Err(_) => Err(Error::other("horizon-mods.txt lässt sich nicht lesen – im Spiel unter Optionen > Mods umschalten")),
+    }
+}
+
+fn parse_settings(text: &str) -> (BTreeMap<String, bool>, Vec<String>) {
     let mut mods = BTreeMap::new();
     let mut other = Vec::new();
-    for line in std::fs::read_to_string(dir.join(SETTINGS)).unwrap_or_default().lines() {
+    for line in text.lines() {
         let parsed = line.split_once(':').and_then(|(k, v)| {
             let id = k.trim().strip_prefix("mod.")?;
             match v.trim() { "true" => Some((id, true)), "false" => Some((id, false)), _ => None }
@@ -236,7 +251,10 @@ pub fn set_enabled(instance_id: &str, mod_id: &str, on: bool) -> Result<()> {
         return Err(Error::other("Im laufenden Spiel unter Optionen > Mods umschalten"));
     }
     let game = game_dir(instance_id)?;
-    let (mut mods, other) = read_settings(&game);
+    // Zwei schnelle Klicks dürfen sich nicht gegenseitig überschreiben.
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut mods, other) = read_settings_strict(&game)?;
     mods.insert(mod_id.to_string(), on);
     write_settings(&game, &mods, &other)
 }
@@ -259,10 +277,19 @@ fn add_in(game: &Path, source: &Path) -> Result<HorizonMod> {
     };
     crate::paths::ensure_dir(&dir)?;
     let target = crate::paths::safe_join(&dir, &file)?;
-    if target.exists() {
-        return Err(Error::other(format!("„{file}“ ist schon installiert")));
+    let mut out = match std::fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(Error::other(format!("„{file}“ ist schon installiert")));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let copied = std::fs::File::open(source).and_then(|mut src| std::io::copy(&mut src, &mut out));
+    drop(out);
+    if let Err(e) = copied {
+        let _ = std::fs::remove_file(&target);
+        return Err(e.into());
     }
-    std::fs::copy(source, &target)?;
     let (enabled, _) = read_settings(game);
     Ok(if file.ends_with(".hmod") { read_content(&target, file, &enabled) } else { read_native(&target, file) })
 }
@@ -346,6 +373,16 @@ id = "falsch"
         write_settings(&d, &mods, &other).unwrap();
         let t = std::fs::read_to_string(d.join(SETTINGS)).unwrap();
         assert_eq!(t, "mod.a:true\nmod.b:true\nkey.a.zoom:key.keyboard.z\n");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn unlesbare_einstellungen_werden_nicht_ueberschrieben() {
+        let d = temp();
+        std::fs::write(d.join(SETTINGS), [0xff, 0xfe, b'm', 0]).unwrap();
+        assert!(read_settings_strict(&d).is_err());
+        std::fs::remove_file(d.join(SETTINGS)).unwrap();
+        assert!(read_settings_strict(&d).unwrap().0.is_empty(), "fehlende Datei ist leer, kein Fehler");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
