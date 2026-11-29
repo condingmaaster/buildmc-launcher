@@ -34,6 +34,9 @@ pub struct WorldStats {
     pub jumps: u64,
     pub blocks_mined: u64,
     pub items_crafted: u64,
+    /// Benutzte Gegenstände (Blöcke setzen, Werkzeuge, Essen ...).
+    #[serde(default)]
+    pub items_used: u64,
     pub damage_dealt: u64,
     /// Haeufigste abgebaute Bloecke (bis 5).
     pub top_mined: Vec<CountEntry>,
@@ -60,40 +63,40 @@ fn top(map: &std::collections::HashMap<String, u64>) -> Vec<CountEntry> {
     v
 }
 
-/// Summiert die Statistik-Dateien einer Welt.
-fn read_world(dir: &std::path::Path, world: &str) -> WorldStats {
-    let mut s = WorldStats { world: world.to_string(), ..Default::default() };
-    let mut mined = std::collections::HashMap::<String, u64>::new();
-    let mut killed = std::collections::HashMap::<String, u64>::new();
-    let mut ticks = 0u64;
-    let mut cm = 0u64;
-    let Ok(rd) = std::fs::read_dir(dir.join("stats")) else { return s };
-    for e in rd.flatten() {
-        let Ok(ft) = e.file_type() else { continue };
-        let name = e.file_name().to_string_lossy().into_owned();
-        if !ft.is_file() || ft.is_symlink() || !name.to_ascii_lowercase().ends_with(".json") {
-            continue;
+/// Sammelt mehrere Spielerdateien zu einer Summe.
+#[derive(Default)]
+struct Acc {
+    s: WorldStats,
+    mined: std::collections::HashMap<String, u64>,
+    killed: std::collections::HashMap<String, u64>,
+    ticks: u64,
+    cm: u64,
+}
+
+impl Acc {
+    /// Eine Spielerdatei hinzunehmen; false, wenn sie keine Statistik ist.
+    fn add(&mut self, path: &std::path::Path) -> bool {
+        if std::fs::metadata(path).map(|m| m.len() > MAX_STAT_FILE).unwrap_or(true) {
+            return false;
         }
-        if e.metadata().map(|m| m.len() > MAX_STAT_FILE).unwrap_or(true) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
-        let Ok(v) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { continue };
+        let Ok(text) = std::fs::read_to_string(path) else { return false };
+        let Ok(v) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { return false };
         if v.get("stats").is_none() {
-            continue;
+            return false;
         }
+        let s = &mut self.s;
         s.players += 1;
         if let Some(c) = group(&v, "minecraft:custom") {
             for (k, val) in c {
                 let n = num(val);
                 match k.as_str() {
                     // play_one_minute hiess bis 1.16 so, zaehlt aber Ticks.
-                    "minecraft:play_time" | "minecraft:play_one_minute" => ticks = ticks.saturating_add(n),
+                    "minecraft:play_time" | "minecraft:play_one_minute" => self.ticks = self.ticks.saturating_add(n),
                     "minecraft:deaths" => s.deaths = s.deaths.saturating_add(n),
                     "minecraft:mob_kills" => s.mob_kills = s.mob_kills.saturating_add(n),
                     "minecraft:jump" => s.jumps = s.jumps.saturating_add(n),
                     "minecraft:damage_dealt" => s.damage_dealt = s.damage_dealt.saturating_add(n / 10),
-                    k if k.ends_with("_one_cm") => cm = cm.saturating_add(n),
+                    k if k.ends_with("_one_cm") => self.cm = self.cm.saturating_add(n),
                     _ => {}
                 }
             }
@@ -102,7 +105,7 @@ fn read_world(dir: &std::path::Path, world: &str) -> WorldStats {
             for (k, val) in m {
                 let n = num(val);
                 s.blocks_mined = s.blocks_mined.saturating_add(n);
-                let e = mined.entry(strip(k)).or_default();
+                let e = self.mined.entry(strip(k)).or_default();
                 *e = e.saturating_add(n);
             }
         }
@@ -111,18 +114,51 @@ fn read_world(dir: &std::path::Path, world: &str) -> WorldStats {
                 s.items_crafted = s.items_crafted.saturating_add(num(val));
             }
         }
+        if let Some(m) = group(&v, "minecraft:used") {
+            for val in m.values() {
+                s.items_used = s.items_used.saturating_add(num(val));
+            }
+        }
         if let Some(m) = group(&v, "minecraft:killed") {
             for (k, val) in m {
-                let e = killed.entry(strip(k)).or_default();
+                let e = self.killed.entry(strip(k)).or_default();
                 *e = e.saturating_add(num(val));
             }
         }
+        true
     }
-    s.play_seconds = ticks / 20;
-    s.distance_m = cm / 100;
-    s.top_mined = top(&mined);
-    s.top_killed = top(&killed);
-    s
+
+    fn finish(mut self, world: &str) -> WorldStats {
+        self.s.world = world.to_string();
+        self.s.play_seconds = self.ticks / 20;
+        self.s.distance_m = self.cm / 100;
+        self.s.top_mined = top(&self.mined);
+        self.s.top_killed = top(&self.killed);
+        self.s
+    }
+}
+
+/// Summiert die Statistik-Dateien einer Welt.
+fn read_world(dir: &std::path::Path, world: &str) -> WorldStats {
+    let mut acc = Acc::default();
+    if let Ok(rd) = std::fs::read_dir(dir.join("stats")) {
+        for e in rd.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !ft.is_file() || ft.is_symlink() || !name.to_ascii_lowercase().ends_with(".json") {
+                continue;
+            }
+            acc.add(&e.path());
+        }
+    }
+    acc.finish(world)
+}
+
+/// Eine einzelne Spielerdatei, etwa `world/stats/<uuid>.json` von einem
+/// Server. None, wenn es keine Minecraft-Statistik ist.
+pub fn read_file(path: &std::path::Path, label: &str) -> Option<WorldStats> {
+    let mut acc = Acc::default();
+    acc.add(path).then(|| acc.finish(label))
 }
 
 pub fn list(instance_id: &str) -> Result<Vec<WorldStats>> {

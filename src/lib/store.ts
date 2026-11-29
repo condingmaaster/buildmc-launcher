@@ -19,7 +19,7 @@ export type Edition = "java" | "bedrock" | "rust" | "bhh";
 export type View =
   | { name: "library" }
   | { name: "instance"; id: string }
-  | { name: "browse"; target?: string }
+  | { name: "browse"; target?: string; query?: string }
   | { name: "assistant" }
   | { name: "servers" }
   | { name: "settings" }

@@ -47,6 +47,15 @@ pub struct Config {
     pub start_with_system: bool,
     /// Systembenachrichtigungen fuer Versions-Wecker und Launcher-Updates.
     pub desktop_notifications: bool,
+    /// Spielerprofil: Statistiken und Spielprotokoll lokal auswerten, um
+    /// Empfehlungen und den Assistenten zu verbessern.
+    pub player_profile: bool,
+    /// Einrichtung beim ersten Start abgeschlossen (oder übersprungen).
+    pub setup_done: bool,
+    /// Wann zuletzt dezent auf das Spielerprofil hingewiesen wurde (RFC 3339).
+    pub profile_hint_at: Option<String>,
+    /// "Nicht mehr erinnern" beim Hinweis aufs Spielerprofil.
+    pub profile_hint_never: bool,
 
     // --- Aktualisierung ---
     pub auto_update: bool,
@@ -142,6 +151,10 @@ impl Default for Config {
             background_mode: false,
             start_with_system: false,
             desktop_notifications: true,
+            player_profile: false,
+            setup_done: false,
+            profile_hint_at: None,
+            profile_hint_never: false,
             auto_update: true,
             skipped_update_version: None,
             easter_eggs_enabled: true,

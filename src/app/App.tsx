@@ -15,6 +15,7 @@ import { Security } from "../views/Security";
 import { Bedrock } from "../views/Bedrock";
 import { RustEdition } from "../views/RustEdition";
 import { Boot } from "./Boot";
+import { Setup, ProfileHint } from "./Setup";
 import "./shell.css";
 
 export function App() {
@@ -33,7 +34,7 @@ export function App() {
       <main className="shell__main" key={edition + view.name + ("id" in view ? view.id : "")}>
         {view.name === "library"  && <Library />}
         {view.name === "instance" && <InstanceDetail id={view.id} />}
-        {view.name === "browse"   && <Browse target={view.target} />}
+        {view.name === "browse"   && <Browse target={view.target} query={view.query} />}
         {view.name === "assistant" && <Assistant />}
         {view.name === "servers"  && <Servers />}
         {view.name === "settings" && <Settings />}
@@ -46,6 +47,8 @@ export function App() {
       <DownloadBar />
       <UpdateNotice />
       <WatchCheck />
+      <ProfileHint />
+      <Setup />
     </div>
   );
 }

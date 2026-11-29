@@ -428,6 +428,10 @@ export interface Config {
   background_mode: boolean;
   start_with_system: boolean;
   desktop_notifications: boolean;
+  player_profile: boolean;
+  setup_done: boolean;
+  profile_hint_at: string | null;
+  profile_hint_never: boolean;
   performance_mode: boolean;
   high_process_priority: boolean;
   easter_eggs_enabled: boolean;
@@ -643,6 +647,8 @@ export interface AssistantCandidate extends SearchResult {
   /** false, wenn nur gefunden, weil der Versionsfilter fallen gelassen
       wurde -- passt möglicherweise nicht exakt. */
   version_exact: boolean;
+  /** Was der Assistent aus früheren Sitzungen weiß ("Hast du bisher 3× genommen"). */
+  learned?: string | null;
 }
 
 export interface PlannedMod {
@@ -685,6 +691,35 @@ export interface AssistantSession {
   source: string;
   created_at: string;
   notes: string[];
+  /** Selbst angenommene Antworten: Frage -> woran es erkannt wurde. */
+  assumed?: Record<string, string>;
+}
+
+/** Live-Vorschau: was der Assistent aus der Beschreibung herausliest. */
+export interface Understanding {
+  inferred: { question: string; options: string[]; labels: string[]; because: string; learned: boolean }[];
+  version: string | null;
+  notes: string[];
+}
+
+export interface PlayerTrait { id: string; label: string; score: number; detail: string }
+export interface PlayerProfile {
+  enabled: boolean;
+  hours: number;
+  enough: boolean;
+  headline: string;
+  traits: PlayerTrait[];
+  facts: { label: string; value: string }[];
+  suggestions: { title: string; detail: string; query: string | null }[];
+  recent_advancements: string[];
+  /** Stunden auf Servern laut Spielprotokollen. */
+  server_hours: number;
+  /** Importierte Server-Statistiken. */
+  imported: string[];
+  /** Viel Mehrspieler, aber nichts importiert. */
+  import_hint: boolean;
+  /** Gerade läuft ein Spiel. */
+  live: { minutes: number; server: string | null; advancements: number; deaths: number; pvp_kills: number } | null;
 }
 
 /** Ein Zwischenschritt eines laufenden Modellaufrufs -- live waehrend

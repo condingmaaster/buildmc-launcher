@@ -64,6 +64,11 @@ pub struct Session {
     /// Hinweise aus der Auswertung.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Antworten, die der Assistent selbst angenommen hat (aus der
+    /// Beschreibung, aus Gelerntem oder dem Spielerprofil): Frage ->
+    /// woran es erkannt wurde. Bleibt sichtbar und mit einem Klick änderbar.
+    #[serde(default)]
+    pub assumed: BTreeMap<String, String>,
 }
 
 /// Was am Ende angelegt wird.
@@ -114,6 +119,7 @@ impl Session {
             source: String::new(),
             created_at: crate::instance::now(),
             notes: Vec::new(),
+            assumed: BTreeMap::new(),
         }
     }
 
@@ -159,6 +165,49 @@ impl Session {
         }
         self.answers.insert(question_id.to_string(), choices);
         Ok(())
+    }
+
+    /// Öffnet eine Frage wieder. Alles, was auf den Antworten aufbaut
+    /// (Vorschläge, Auswahl, Plan), ist danach hinfällig; die übrigen
+    /// Antworten bleiben stehen.
+    pub fn reopen(&mut self, question_id: &str) -> Result<()> {
+        if !self.questions.iter().any(|q| q.id == question_id) {
+            return Err(Error::not_found(format!("Frage {question_id} gibt es nicht")));
+        }
+        self.answers.remove(question_id);
+        self.assumed.remove(question_id);
+        self.step = Step::Answer;
+        self.candidates.clear();
+        self.searched = false;
+        self.selected.clear();
+        self.plan = None;
+        Ok(())
+    }
+
+    /// Ein Schritt zurück: vom Plan zur Auswahl, sonst zur vorigen Frage.
+    pub fn back(&mut self) -> Result<()> {
+        match self.step {
+            Step::Review => {
+                self.plan = None;
+                self.step = Step::Choose;
+                return Ok(());
+            }
+            Step::Describe | Step::Done => return Err(Error::other("Hier geht es nicht weiter zurück")),
+            Step::Answer | Step::Choose => {}
+        }
+        // Die Frage vor der gerade offenen (oder die letzte, wenn alles
+        // beantwortet ist).
+        let open_at = self
+            .next_question()
+            .and_then(|n| self.questions.iter().position(|q| q.id == n.id))
+            .unwrap_or(self.questions.len());
+        let prev = self.questions[..open_at]
+            .iter()
+            .rev()
+            .find(|q| self.applies(&q.id) && self.answers.contains_key(&q.id))
+            .map(|q| q.id.clone())
+            .ok_or_else(|| Error::other("Das ist schon die erste Frage"))?;
+        self.reopen(&prev)
     }
 
     /// Antworten in der Reihenfolge des Katalogs.
@@ -284,6 +333,32 @@ mod tests {
             s.answer(&q.id, vec![q.options[0].id.clone()]).unwrap();
         }
         assert!(s.complete());
+    }
+
+    #[test]
+    fn zurueck_geht_zur_vorigen_frage_und_verwirft_den_plan() {
+        let mut s = mit_fragen();
+        s.answer("version", vec!["1.21.4".into()]).unwrap();
+        s.answer("loader", vec!["fabric".into()]).unwrap();
+        s.back().unwrap();
+        assert_eq!(s.next_question().unwrap().id, "loader");
+        assert!(s.answers.contains_key("version"));
+
+        for q in s.questions.clone() {
+            s.answer(&q.id, vec![q.options[0].id.clone()]).unwrap();
+        }
+        s.step = Step::Review;
+        s.back().unwrap();
+        assert_eq!(s.step, Step::Choose);
+        s.back().unwrap();
+        assert_eq!(s.step, Step::Answer);
+        assert_eq!(s.next_question().unwrap().id, "ram", "die letzte Frage ist wieder offen");
+    }
+
+    #[test]
+    fn erste_frage_hat_kein_zurueck() {
+        let mut s = mit_fragen();
+        assert!(s.back().is_err());
     }
 
     #[test]

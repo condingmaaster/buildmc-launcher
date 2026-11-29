@@ -1608,7 +1608,138 @@ pub async fn start_microsoft_login_webview(app: AppHandle) -> Result<Account> {
 
 /* ---- Instanz-Assistent --------------------------------------------------- */
 
-use crate::assistant::{brain, plan as plan_mod, questions, search, session};
+use crate::assistant::{brain, memory, plan as plan_mod, questions, search, session, understand};
+
+/// Was der Assistent ohne zu fragen schon weiß: aus der Beschreibung, aus
+/// früheren Sitzungen und -- wenn eingeschaltet -- aus dem Spielerprofil.
+/// Jede Annahme landet in `assumed` und bleibt mit einem Klick änderbar.
+fn assistant_assume(s: &mut session::Session, ctx: &questions::Context, profile: Option<&crate::profile::PlayerProfile>) {
+    let learned = memory::load().learned();
+    let u = understand::understand(&s.goal, &s.questions, &learned);
+
+    if let Some(v) = &u.version {
+        if let Some(q) = s.questions.iter_mut().find(|q| q.id == "version") {
+            let known = q.options.iter().any(|o| &o.id == v);
+            if !known && ctx.versions.contains(v) {
+                let mut o = q.options[0].clone();
+                o.id = v.clone();
+                o.label = v.clone();
+                o.detail = "Aus deiner Beschreibung".into();
+                q.options.insert(0, o);
+            }
+            if known || ctx.versions.contains(v) {
+                s.answers.insert("version".into(), vec![v.clone()]);
+                s.assumed.insert("version".into(), format!("„{v}“ stand in deiner Beschreibung"));
+            }
+        }
+    }
+    for i in &u.inferred {
+        s.answers.insert(i.question.clone(), i.options.clone());
+        let why = if i.learned {
+            format!("gelernt: so meintest du „{}“ schon früher", i.because)
+        } else {
+            format!("„{}“", i.because)
+        };
+        s.assumed.insert(i.question.clone(), why);
+    }
+    if let Some(p) = profile.filter(|p| p.enough) {
+        for (q, o, why) in crate::profile::assistant_hints(&p.traits) {
+            let exists = s.questions.iter().any(|x| x.id == q && x.options.iter().any(|y| y.id == o));
+            if exists && !s.answers.contains_key(&q) {
+                s.answers.insert(q.clone(), vec![o]);
+                s.assumed.insert(q, format!("Spielerprofil: {why}"));
+            }
+        }
+    }
+
+    // Arbeitsspeicher weiss kaum jemand -- eine begründete Empfehlung
+    // statt einer Frage, die man nur raten kann.
+    if !s.answers.contains_key("ram") && s.applies("ram") {
+        let picked = |q: &str, o: &str| s.answers.get(q).is_some_and(|a| a.iter().any(|x| x == o));
+        let want = if picked("loader", "vanilla") {
+            2048
+        } else if picked("ziel", "technik") || picked("umfang", "gross") || picked("leistungsziel", "sichtweite") {
+            6144
+        } else {
+            4096
+        };
+        let choice = s.questions.iter().find(|q| q.id == "ram").and_then(|q| {
+            q.options.iter().filter_map(|o| o.id.parse::<u32>().ok()).filter(|mb| *mb <= want).max()
+        });
+        if let Some(mb) = choice {
+            s.answers.insert("ram".into(), vec![mb.to_string()]);
+            let sys = if ctx.system_ram_mb > 0 { format!(" mit {} GB", ctx.system_ram_mb / 1024) } else { String::new() };
+            s.assumed.insert("ram".into(), format!("Empfehlung für deinen Rechner{sys} und dieses Ziel"));
+        }
+    }
+
+    let open = s.questions.iter().filter(|q| s.applies(&q.id) && !s.answers.contains_key(&q.id)).count();
+    if s.source == "katalog" {
+        let inferred_all: Vec<understand::Inferred> = u.inferred.clone();
+        s.notes.insert(0, understand::reading(&s.goal, &inferred_all, &s.questions, open));
+    }
+    s.notes.extend(u.notes);
+    if s.complete() {
+        s.step = session::Step::Choose;
+    }
+}
+
+/// Live-Vorschau beim Tippen: was der Assistent aus der Beschreibung
+/// schon herausliest.
+#[tauri::command]
+pub fn assistant_understand(goal: String) -> understand::Understanding {
+    let learned = memory::load().learned();
+    understand::understand(&goal, &questions::catalogue(&questions::Context::default()), &learned)
+}
+
+#[tauri::command]
+pub fn assistant_back(session_id: String) -> Result<session::Session> {
+    let mut s = session::load(&session_id)?;
+    s.back()?;
+    session::save(&s)?;
+    Ok(s)
+}
+
+#[tauri::command]
+pub fn assistant_reopen(session_id: String, question_id: String) -> Result<session::Session> {
+    let mut s = session::load(&session_id)?;
+    s.reopen(&question_id)?;
+    session::save(&s)?;
+    Ok(s)
+}
+
+#[tauri::command]
+pub async fn player_profile() -> Result<crate::profile::PlayerProfile> {
+    tauri::async_runtime::spawn_blocking(crate::profile::build)
+        .await
+        .map_err(|e| crate::Error::other(e.to_string()))
+}
+
+#[tauri::command]
+pub fn player_profile_forget() -> Result<()> {
+    crate::profile::forget()
+}
+
+/// Server-Statistik (`world/stats/<uuid>.json`) auswählen und einlesen.
+/// Leere Liste bei Abbruch.
+#[tauri::command]
+pub async fn player_profile_import(app: AppHandle) -> Result<Vec<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let gewaehlt = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Statistik-Datei vom Server (world/stats/<uuid>.json)")
+            .add_filter("Minecraft-Statistik", &["json"]).blocking_pick_files()
+    }).await.map_err(|e| crate::Error::other(e.to_string()))?;
+    let Some(files) = gewaehlt else { return Ok(Vec::new()) };
+    let paths = files.into_iter()
+        .map(|f| f.into_path().map_err(|e| crate::Error::other(e.to_string())))
+        .collect::<Result<Vec<_>>>()?;
+    blocking(move || crate::profile::import(&paths)).await
+}
+
+#[tauri::command]
+pub fn player_profile_unimport(label: String) -> Result<()> {
+    crate::profile::unimport(&label)
+}
 
 /// Baut den Zusammenhang, den der Katalog braucht.
 async fn assistant_context() -> questions::Context {
@@ -1683,6 +1814,13 @@ pub async fn assistant_start(
         }
     }
 
+    let profile = if config.player_profile {
+        tauri::async_runtime::spawn_blocking(crate::profile::build).await.ok()
+    } else {
+        None
+    };
+    assistant_assume(&mut s, &ctx, profile.as_ref());
+
     session::save(&s)?;
     Ok(s)
 }
@@ -1710,7 +1848,12 @@ pub fn assistant_answer(
     choices: Vec<String>,
 ) -> Result<session::Session> {
     let mut s = session::load(&session_id)?;
-    s.answer(&question_id, choices)?;
+    s.answer(&question_id, choices.clone())?;
+    s.assumed.remove(&question_id);
+    // Selbst gegebene Antworten bringen dem Assistenten neue Wörter bei.
+    if let Err(e) = memory::note_answer(&s.goal, &question_id, &choices) {
+        eprintln!("[assistent] Gedächtnis: {e}");
+    }
     if s.complete() {
         s.step = session::Step::Choose;
     }
@@ -1751,6 +1894,9 @@ pub async fn assistant_candidates(session_id: String) -> Result<session::Session
         );
     }
 
+    // Was dieser Nutzer bisher behalten oder abgewählt hat.
+    memory::load().adjust(&mut s.candidates);
+
     // Was mehrfach getroffen wurde, ist vorausgewählt.
     s.selected = s
         .candidates
@@ -1790,6 +1936,10 @@ pub async fn assistant_plan(
     let ai_events = crate::bridge::TauriAiEvents::new(app, s.id.clone());
 
     let mut built = plan_mod::build(&s, name.as_deref().unwrap_or("")).await?;
+    let shown: Vec<String> = s.candidates.iter().map(|c| c.project.project_id.clone()).collect();
+    if let Err(e) = memory::note_picks(&shown, &s.selected) {
+        eprintln!("[assistent] Gedächtnis: {e}");
+    }
 
     match brain::explain_plan(&chosen, &s, &mut built, &ai_events).await {
         Ok(_) => {}

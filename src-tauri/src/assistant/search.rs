@@ -37,6 +37,10 @@ pub struct Candidate {
     /// Mod passt dann möglicherweise nicht exakt zur gewählten Version.
     #[serde(default = "immer_wahr")]
     pub version_exact: bool,
+    /// Was der Assistent aus früheren Sitzungen über diesen Vorschlag weiß
+    /// ("Hast du bisher 3× genommen").
+    #[serde(default)]
+    pub learned: Option<String>,
 }
 
 fn immer_wahr() -> bool {
@@ -124,6 +128,7 @@ pub async fn candidates(
             project,
             matched,
             version_exact,
+            learned: None,
         })
         .collect();
 
@@ -177,6 +182,7 @@ mod tests {
             matched: matched.iter().map(|s| s.to_string()).collect(),
             preselected: false,
             version_exact: true,
+            learned: None,
         }
     }
 

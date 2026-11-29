@@ -24,6 +24,7 @@ pub mod mods;
 pub mod news;
 pub mod optimize;
 pub mod packs;
+pub mod profile;
 pub mod paths;
 pub mod rust_edition;
 pub mod security;
@@ -263,6 +264,13 @@ pub fn run() {
             commands::assistant_select,
             commands::assistant_plan,
             commands::assistant_apply,
+            commands::assistant_understand,
+            commands::assistant_back,
+            commands::assistant_reopen,
+            commands::player_profile,
+            commands::player_profile_forget,
+            commands::player_profile_import,
+            commands::player_profile_unimport,
             // Assistent
             commands::ai_status,
             commands::ai_set_key,

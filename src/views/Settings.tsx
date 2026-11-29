@@ -5,6 +5,7 @@ import { Icon } from "../components/Icon";
 import { Avatar } from "../components/Avatar";
 import { Badge, Button, Empty, Field, Segmented, Switch } from "../components/ui";
 import type { Account, AiModel, AiStatus } from "../lib/types";
+import { PROFILE_EXPLAINED } from "./PlayerProfile";
 import "./settings.css";
 
 type Tab = "konten" | "spiel" | "darstellung" | "assistent" | "erweitert";
@@ -528,6 +529,27 @@ function Assistant() {
 
   return (
     <section className="pane pane--form">
+      <h2 className="set__h">Spielerprofil</h2>
+      <Row label="Lernen, wie ich spiele" hint={PROFILE_EXPLAINED}
+           on={!!config?.player_profile} set={(v) => void patch({ player_profile: v })} />
+      <div className="setrow">
+        <div className="setrow__text">
+          <span className="setrow__label">Gelerntes löschen</span>
+          <span className="field__hint">Setzt Spielerprofil und Gedächtnis des Assistenten zurück. Die Statistiken deiner Welten bleiben.</span>
+        </div>
+        <Button size="sm" tone="outline" icon="trash" onClick={() => {
+          void api.profile.forget().then(() => notify({ kind: "ok", title: "Gelerntes gelöscht" }))
+            .catch((e) => notify({ kind: "risk", title: "Löschen fehlgeschlagen", detail: String(e) }));
+        }}>Löschen</Button>
+      </div>
+      <div className="setrow">
+        <div className="setrow__text">
+          <span className="setrow__label">Einrichtung erneut zeigen</span>
+          <span className="field__hint">Startet den Rundgang vom ersten Start noch einmal.</span>
+        </div>
+        <Button size="sm" tone="outline" onClick={() => void patch({ setup_done: false })}>Anzeigen</Button>
+      </div>
+
       <h2 className="set__h">Mistral-Zugang</h2>
       <p className="set__note">
         Der Assistent ist freiwillig. Ohne Schlüssel arbeitet der Launcher

@@ -273,6 +273,7 @@ const CONFIG: Config = {
   min_ram: 2048, max_ram: 6144, java_path: "", use_zgc: true,
   concurrent_downloads: 8, verify_sha1: true, close_on_launch: false,
   auto_update: true, skipped_update_version: null, discord_rpc: true, background_mode: false, start_with_system: false, desktop_notifications: true,
+  player_profile: false, setup_done: false, profile_hint_at: null, profile_hint_never: false,
   performance_mode: false, high_process_priority: false,
   easter_eggs_enabled: true, easter_egg_frequency: 3,
   ai_reasoning: true, ai_tools: true,
@@ -429,12 +430,57 @@ const BEDROCK_VERSIONS = [{ dir_name: "1.21.50.07" }, { dir_name: "1.21.44.01" }
 
 /* --------------------------------------------------------------------- */
 
+/* Grobe Nachbildung von assistant/understand.rs -- reicht, um die
+   Oberfläche im Browser zu prüfen. */
+const MOCK_WORDS: [string, string, string[]][] = [
+  ["ziel", "technik", ["technik", "automatis", "create"]],
+  ["ziel", "abenteuer", ["abenteuer", "erkund", "dungeon"]],
+  ["ziel", "magie", ["magie", "zauber"]],
+  ["ziel", "bauen", ["bauen", "deko"]],
+  ["geraet", "schwach", ["schwach", "lagt", "alter laptop", "kartoffel"]],
+  ["geraet", "stark", ["gaming pc", "rtx"]],
+  ["komfort", "karte", ["minikarte", "minimap", "karte"]],
+  ["optik", "shader", ["shader"]],
+  ["server", "freunde", ["freund", "kumpel", "zusammen"]],
+  ["server", "nein", ["allein", "solo"]],
+];
+function mockUnderstand(goal: string) {
+  const t = goal.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue");
+  const found = new Map<string, { options: string[]; because: string[] }>();
+  for (const [q, o, words] of MOCK_WORDS) {
+    for (const w of words) {
+      const i = t.indexOf(w);
+      if (i < 0) continue;
+      const before = t.slice(Math.max(0, i - 12), i);
+      const neg = /\b(kein\w*|ohne|nicht)\s+$/.test(before)
+        || new RegExp(w + "\\w*\\s+brauch\\w*\\s+ich\\s+nicht").test(t);
+      const e = found.get(q) ?? { options: [], because: [] };
+      if (neg) {
+        if (q === "optik" && !e.options.length) found.set(q, { options: ["keine"], because: ["kein " + w] });
+        break;
+      }
+      if (!e.options.includes(o)) e.options.push(o);
+      e.because.push(w);
+      found.set(q, e);
+      break;
+    }
+  }
+  const version = t.match(/\b(1\.\d{1,2}(\.\d{1,2})?|2\d\.\d)\b/)?.[0] ?? null;
+  return {
+    inferred: [...found].map(([question, v]) => ({ question, options: v.options, labels: v.options, because: v.because.join(", "), learned: false })),
+    version,
+    notes: /\bforge\b/.test(t) ? ["Forge und NeoForge legt der Assistent nicht an — er schlägt Fabric vor."] : [],
+  };
+}
+
+const MOCK_IMPORTED: string[] = [];
+
 const handlers: Record<string, (a: any) => unknown> = {
   get_accounts: () => ACCOUNTS,
   list_instances: () => INSTANCES,
   list_trashed_instances: () => [],
   get_config: () => CONFIG,
-  save_config: () => undefined,
+  save_config: ({ config }: { config: Config }) => { Object.assign(CONFIG, config); return undefined; },
   get_running_instances: () => RUNNING,
 
   export_for_modrinth: () => "/home/user/Downloads/Instanz.mrpack",
@@ -594,9 +640,69 @@ const handlers: Record<string, (a: any) => unknown> = {
       notes: AI_STATE.configured
         ? ["Verstanden als: eine Instanz für Technik und Automatisierung."]
         : [],
+      assumed: {},
     };
+    const u = mockUnderstand(goal ?? "");
+    for (const i of u.inferred) {
+      if (!ASSIST.questions.some((q: any) => q.id === i.question)) continue;
+      ASSIST.answers[i.question] = i.options;
+      ASSIST.assumed![i.question] = `„${i.because}“`;
+    }
+    if (u.version && ASSIST.questions[0]?.options.some((o: any) => o.id === u.version)) {
+      ASSIST.answers.version = [u.version];
+      ASSIST.assumed!.version = `„${u.version}“ stand in deiner Beschreibung`;
+    }
+    const open = ASSIST.questions.filter((q: any) => !ASSIST!.answers[q.id]).length;
+    ASSIST.notes.unshift(u.inferred.length
+      ? `Alles klar: ${u.inferred.map((i) => i.options.join(" + ")).join(", ")}. Dazu noch ${open} kurze Fragen.`
+      : `Verstanden. Damit es passt, frage ich ein paar Dinge nach. Dazu noch ${open} kurze Fragen.`);
     return ASSIST;
   },
+  assistant_understand: ({ goal }: { goal: string }) => mockUnderstand(goal ?? ""),
+  assistant_reopen: ({ questionId }: { questionId: string }) => {
+    if (!ASSIST) throw new Error("keine Sitzung");
+    const answers = { ...ASSIST.answers }; delete answers[questionId];
+    const assumed = { ...(ASSIST.assumed ?? {}) }; delete assumed[questionId];
+    ASSIST = { ...ASSIST, answers, assumed, step: "answer", candidates: [], searched: false, selected: [], plan: null };
+    return ASSIST;
+  },
+  assistant_back: () => {
+    if (!ASSIST) throw new Error("keine Sitzung");
+    if (ASSIST.step === "review") { ASSIST = { ...ASSIST, step: "choose", plan: null }; return ASSIST; }
+    const qs = ASSIST.questions;
+    const openAt = qs.findIndex((q: any) => !ASSIST!.answers[q.id]);
+    const prev = qs.slice(0, openAt < 0 ? qs.length : openAt).reverse().find((q: any) => ASSIST!.answers[q.id]);
+    if (!prev) throw new Error("Das ist schon die erste Frage");
+    return handlers.assistant_reopen!({ questionId: prev.id });
+  },
+  player_profile: () => (CONFIG.player_profile ? {
+    enabled: true, hours: 243.3, enough: true, headline: "Kämpfer mit Hang zum PvP",
+    server_hours: 243.3, imported: [...MOCK_IMPORTED], import_hint: MOCK_IMPORTED.length === 0,
+    live: { minutes: 37, server: "cousinsmp.de", advancements: 1, deaths: 0, pvp_kills: 3 },
+    traits: [
+      { id: "entdecker", label: "Entdecker", score: 0.92, detail: "7.400 m pro Stunde unterwegs" },
+      { id: "baumeister", label: "Baumeister", score: 0.61, detail: "etwa 730 gesetzte Blöcke pro Stunde" },
+      { id: "bergarbeiter", label: "Bergarbeiter", score: 0.38, detail: "570 abgebaute Blöcke pro Stunde" },
+      { id: "kaempfer", label: "Kämpfer", score: 0.22, detail: "13 besiegte Kreaturen pro Stunde" },
+      { id: "tueftler", label: "Tüftler", score: 0.18, detail: "72 hergestellte Gegenstände pro Stunde" },
+      { id: "draufgaenger", label: "Draufgänger", score: 0.1, detail: "0,3 Tode pro Stunde" },
+    ],
+    facts: [
+      { label: "Gespielt", value: "56 h" }, { label: "Strecke", value: "417 km" },
+      { label: "Besiegt", value: "733" }, { label: "Abgebaut", value: "32.150" }, { label: "Tode", value: "17" },
+      { label: "Auf Servern", value: "243 h" }, { label: "Lieblingsserver", value: "cousinsmp.de (208 h)" },
+      { label: "Spieler besiegt", value: "299" },
+    ],
+    suggestions: [
+      { title: "Weltkarte und Wegpunkte", detail: "Du legst große Strecken zurück — eine Weltkarte merkt sich alles Erkundete.", query: "world map" },
+      { title: "Bauwerkzeuge", detail: "Du baust viel. Werkzeuge zum Füllen, Spiegeln und Kopieren sparen Stunden.", query: "building tools" },
+    ],
+    recent_advancements: ["Stone Age", "Getting an Upgrade", "Hot Stuff"],
+  } : { enabled: false, hours: 0, enough: false, headline: "", traits: [], facts: [], suggestions: [],
+          recent_advancements: [], server_hours: 0, imported: [], import_hint: false, live: null }),
+  player_profile_forget: () => { MOCK_IMPORTED.length = 0; },
+  player_profile_import: () => { for (const l of ["nova", "farmwelt"]) if (!MOCK_IMPORTED.includes(l)) MOCK_IMPORTED.push(l); return ["nova", "farmwelt"]; },
+  player_profile_unimport: ({ label }: { label: string }) => { const i = MOCK_IMPORTED.indexOf(label); if (i >= 0) MOCK_IMPORTED.splice(i, 1); },
   assistant_load: () => ASSIST,
   assistant_open_sessions: () => (ASSIST && ASSIST.step !== "done" ? [ASSIST] : []),
   assistant_discard: () => { ASSIST = null; return undefined; },

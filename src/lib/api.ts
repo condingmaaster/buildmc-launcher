@@ -11,7 +11,7 @@ import { call, on } from "./bridge";
 import type {
   ModProfile, ModProfileResult, LogFile, LogContent,
   ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry,
-  Account, AiLogEvent, AiModel, AiStatus, AssistantSession, BedrockInstance, BedrockStatus,
+  Account, AiLogEvent, AiModel, AiStatus, AssistantSession, PlayerProfile, Understanding, BedrockInstance, BedrockStatus,
   BedrockVersion, ConflictExplanation, Config,
   CrashDiagnosis, DeviceLoginPoll,
   CrashReport, Instance, InstalledMod, JavaInfo, SearchIntent,
@@ -422,6 +422,19 @@ export const assistant = {
   plan: (sessionId: string, name?: string, model?: string) =>
           call<AssistantSession>("assistant_plan", { sessionId, name, model }),
   apply: (sessionId: string) => call<Instance>("assistant_apply", { sessionId }),
+  understand: (goal: string) => call<Understanding>("assistant_understand", { goal }),
+  back: (sessionId: string) => call<AssistantSession>("assistant_back", { sessionId }),
+  reopen: (sessionId: string, questionId: string) =>
+            call<AssistantSession>("assistant_reopen", { sessionId, questionId }),
+};
+
+/* ---- Spielerprofil ---------------------------------------------------- */
+export const profile = {
+  get: () => call<PlayerProfile>("player_profile"),
+  forget: () => call<void>("player_profile_forget"),
+  /** Dateiauswahl; leer bei Abbruch. */
+  importStats: () => call<string[]>("player_profile_import"),
+  unimport: (label: string) => call<void>("player_profile_unimport", { label }),
 };
 
 /* ---- Rust-Edition (Horizon) ------------------------------------------- */

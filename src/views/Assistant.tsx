@@ -5,8 +5,9 @@ import { Icon } from "../components/Icon";
 import { ProjectIcon } from "../components/Avatar";
 import { Badge, Button, Switch } from "../components/ui";
 import { AiTrace } from "./AiTrace";
-import { compact, num } from "../lib/format";
-import type { AssistantQuestion, AssistantSession } from "../lib/types";
+import { PlayerProfileCard } from "./PlayerProfile";
+import { ago, compact, num } from "../lib/format";
+import type { AssistantQuestion, AssistantSession, Understanding } from "../lib/types";
 import "./assistant.css";
 
 /* Wenn das Modell ausfällt, wird gefragt statt stillschweigend
@@ -76,11 +77,19 @@ export function Assistant() {
     }
   }
 
-  const start = () => {
+  const start = async () => {
     setAiRun((n) => n + 1);
-    return guarded("Assistent konnte nicht starten",
-                    (m) => api.assistant.start(goal, m, research));
+    await guarded("Assistent konnte nicht starten",
+                  (m) => api.assistant.start(goal, m, research));
   };
+
+  /* Hat die Beschreibung schon alles beantwortet, gleich weiter zur Suche. */
+  useEffect(() => {
+    if (session?.step === "choose" && !session.searched && !busy) {
+      void step(() => api.assistant.load(session.id));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.id, session?.step]);
 
   async function answer(question: AssistantQuestion, choices: string[]) {
     setBusy(true);
@@ -105,16 +114,21 @@ export function Assistant() {
                     (m) => api.assistant.plan(session!.id, name, m));
   };
 
-  /* Springt zurueck zur Versionsfrage, ohne einen neuen Sitzungslauf zu
-     brauchen -- die bereits gegebenen Antworten bleiben erhalten, nur die
-     Version gilt wieder als offen. Rein clientseitig: die eigentliche
-     Antwort wird erst beim erneuten Beantworten persistiert. */
-  function changeVersion() {
-    if (!session) return;
-    const { version: _, ...rest } = session.answers;
-    setSession({
-      ...session, step: "answer", answers: rest, searched: false, candidates: [],
-    });
+  /* Zurück, Frage neu öffnen: das Backend verwirft dabei alles, was auf
+     der Antwort aufbaut (Vorschläge, Auswahl, Plan). */
+  async function step(run: () => Promise<AssistantSession>) {
+    setBusy(true);
+    try {
+      const next = await run();
+      setSession(next);
+      if (next.step === "choose" && !next.searched) {
+        setSession(await api.assistant.candidates(next.id));
+      }
+    } catch (e) {
+      notify({ kind: "risk", title: "Ging nicht", detail: String(e) });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function apply() {
@@ -152,12 +166,14 @@ export function Assistant() {
         </div>
         <div className="topbar__spacer" />
         {session && (
+          /* Nichts verwerfen: die Sitzung bleibt unter „Angefangen“ und
+             lässt sich dort fortsetzen oder löschen. */
           <Button icon="close" onClick={() => {
-            void api.assistant.discard(session.id);
             setSession(null);
             setGoal("");
+            void api.assistant.openSessions().then(setOpen).catch(() => {});
           }}>
-            Abbrechen
+            Neu beginnen
           </Button>
         )}
       </header>
@@ -170,6 +186,9 @@ export function Assistant() {
             research={research} onResearch={setResearch}
             open={open}
             onResume={(id) => void api.assistant.load(id).then(setSession)}
+            onDelete={(id) => {
+              void api.assistant.discard(id).then(() => setOpen((o) => o.filter((s) => s.id !== id)));
+            }}
           />
         )}
 
@@ -181,11 +200,17 @@ export function Assistant() {
           </p>
         ))}
 
-        {current && (
+        {session && Object.keys(session.assumed ?? {}).length > 0 && (
+          <Assumed session={session} busy={busy} onReopen={(q) => void step(() => api.assistant.reopen(session.id, q))} />
+        )}
+
+        {current && session && (
           <QuestionCard
             key={current.id}
             question={current}
             busy={busy}
+            position={progress(session, current.id)}
+            onBack={canGoBack(session, current.id) ? () => void step(() => api.assistant.back(session.id)) : undefined}
             onAnswer={(choices) => void answer(current, choices)}
           />
         )}
@@ -199,15 +224,18 @@ export function Assistant() {
                 : [...session.selected, id];
               void api.assistant.select(session.id, next).then(setSession);
             }}
+            onSelect={(ids) => void api.assistant.select(session.id, ids).then(setSession)}
             onContinue={buildPlan}
             onRetry={() => guarded("Suche fehlgeschlagen",
                                    () => api.assistant.candidates(session.id))}
-            onChangeVersion={changeVersion}
+            onChangeVersion={() => void step(() => api.assistant.reopen(session.id, "version"))}
+            onBack={() => void step(() => api.assistant.back(session.id))}
           />
         )}
 
         {session?.step === "review" && session.plan && (
-          <Review plan={session.plan} busy={busy} onApply={apply} />
+          <Review plan={session.plan} busy={busy} onApply={apply}
+                  onBack={() => void step(() => api.assistant.back(session.id))} />
         )}
       </div>
 
@@ -235,21 +263,64 @@ export function Assistant() {
 
 /* ---- Beschreibung ---------------------------------------------------- */
 
-function Describe({ goal, onGoal, busy, onStart, open, onResume, research, onResearch }: {
+/* Kurze Bezeichnungen für die Fragen des Katalogs -- für die Chips
+   „Verstanden“ und die Live-Erkennung. */
+const SHORT: Record<string, string> = {
+  version: "Version", loader: "Loader", ziel: "Ziel", spielstil: "Spielstil", welt: "Welt",
+  geraet: "Rechner", leistungsziel: "Leistung", optik: "Optik", audio: "Klang", komfort: "Komfort",
+  barrierefreiheit: "Bedienung", server: "Mitspieler", umfang: "Umfang", ram: "Arbeitsspeicher",
+};
+
+/* Beispiele zum Antippen -- ein leeres Feld ist die größte Hürde. */
+const EXAMPLES: [string, string][] = [
+  ["Technik mit Freunden", "Technik und Automatisierung mit zwei Freunden auf einem eigenen Server. Eine Minikarte wäre gut."],
+  ["Schwacher Laptop", "Mein Laptop ist eher schwach. Hauptsache flüssig, keine Shader, nur ein paar Bequemlichkeiten."],
+  ["Schöne Optik", "Ich habe einen Gaming-PC und will, dass Minecraft richtig schön aussieht — Shader und bessere Texturen."],
+  ["Abenteuer & Magie", "Abenteuer und Erkundung mit Magie, mehr Bauwerke und Dungeons. Darf ruhig fordernd sein."],
+  ["Vanilla, nur besser", "Vanilla plus: Spielgefühl unverändert, nur schneller und bequemer. Allein, gemütlich."],
+];
+
+function optionLabel(questions: AssistantQuestion[], q: string, ids: string[]): string {
+  const question = questions.find((x) => x.id === q);
+  return ids.map((id) => question?.options.find((o) => o.id === id)?.label ?? id).join(", ");
+}
+
+/* Was der Assistent schon beim Tippen versteht. */
+function useUnderstanding(goal: string) {
+  const [u, setU] = useState<Understanding | null>(null);
+  useEffect(() => {
+    if (!goal.trim()) { setU(null); return; }
+    const t = window.setTimeout(() => {
+      void api.assistant.understand(goal).then(setU).catch(() => setU(null));
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [goal]);
+  return u;
+}
+
+function Describe({ goal, onGoal, busy, onStart, open, onResume, onDelete, research, onResearch }: {
   goal: string; onGoal: (v: string) => void; busy: boolean; onStart: () => void;
-  open: AssistantSession[]; onResume: (id: string) => void;
+  open: AssistantSession[]; onResume: (id: string) => void; onDelete: (id: string) => void;
   research: boolean; onResearch: (v: boolean) => void;
 }) {
   const [erweitert, setErweitert] = useState(false);
+  const understood = useUnderstanding(goal);
   return (
     <section className="asst__intro u-rise">
       <h2 className="asst__h">Was hast du vor?</h2>
       <p className="asst__lead">
-        Beschreib in eigenen Worten, worum es gehen soll — ruhig mehrere Absätze.
-        Je genauer, desto besser passen die Fragen danach. Ist ein Schlüssel
-        hinterlegt, wird der Fragebogen darauf zugeschnitten; sonst bekommst du
-        die Standardfragen, die genauso zu einer fertigen Instanz führen.
+        Beschreib in eigenen Worten, worum es gehen soll. Was schon in deiner
+        Beschreibung steht, fragt der Assistent nicht mehr nach — und er lernt
+        mit jeder Sitzung dazu, wie du Dinge meinst.
       </p>
+
+      {!goal.trim() && (
+        <div className="asst__examples">
+          {EXAMPLES.map(([label, text]) => (
+            <button key={label} className="asst__example" onClick={() => onGoal(text)}>{label}</button>
+          ))}
+        </div>
+      )}
 
       <textarea
         className="input asst__goal"
@@ -258,6 +329,20 @@ function Describe({ goal, onGoal, busy, onStart, open, onResume, research, onRes
         value={goal}
         onChange={(e) => onGoal(e.target.value)}
       />
+
+      {understood && (understood.inferred.length > 0 || understood.version || understood.notes.length > 0) && (
+        <div className="asst__live" aria-live="polite">
+          <span className="asst__live-label"><Icon name="spark" size={12} />Schon verstanden</span>
+          {understood.version && <span className="asst__chip">Version: {understood.version}</span>}
+          {understood.inferred.map((i) => (
+            <span key={i.question} className={`asst__chip${i.learned ? " is-learned" : ""}`}
+                  title={i.learned ? `Gelernt aus früheren Sitzungen („${i.because}“)` : `Erkannt an „${i.because}“`}>
+              {SHORT[i.question] ?? i.question}: {i.labels.join(", ")}
+            </span>
+          ))}
+          {understood.notes.map((n) => <span key={n} className="asst__live-note">{n}</span>)}
+        </div>
+      )}
 
       <button className="asst__advanced-toggle" onClick={() => setErweitert((v) => !v)}
               aria-expanded={erweitert}>
@@ -292,16 +377,67 @@ function Describe({ goal, onGoal, busy, onStart, open, onResume, research, onRes
         <div className="asst__open">
           <h3 className="asst__h3">Angefangen</h3>
           {open.map((s) => (
-            <button className="asst__resume" key={s.id} onClick={() => onResume(s.id)}>
-              <Icon name="clock" size={15} />
-              <span className="u-truncate">{s.goal || "Ohne Beschreibung"}</span>
-              <Badge>{Object.keys(s.answers).length} beantwortet</Badge>
-            </button>
+            <div className="asst__resume-row" key={s.id}>
+              <button className="asst__resume" onClick={() => onResume(s.id)}>
+                <Icon name="clock" size={15} />
+                <span className="u-truncate">{s.goal || "Ohne Beschreibung"}</span>
+                <Badge>{Object.keys(s.answers).length} beantwortet</Badge>
+                <span className="asst__hint">{ago(s.created_at)}</span>
+              </button>
+              <button className="asst__resume-del" title="Diese Sitzung löschen"
+                      aria-label="Diese Sitzung löschen" onClick={() => onDelete(s.id)}>
+                <Icon name="trash" size={14} />
+              </button>
+            </div>
           ))}
         </div>
       )}
+
+      <PlayerProfileCard />
     </section>
   );
+}
+
+/* ---- Verstanden ------------------------------------------------------ */
+
+/** Was der Assistent selbst angenommen hat -- jede Annahme ein Chip, ein
+ *  Klick öffnet die Frage wieder. */
+function Assumed({ session, busy, onReopen }: {
+  session: AssistantSession; busy: boolean; onReopen: (q: string) => void;
+}) {
+  const entries = session.questions
+    .filter((q) => session.assumed?.[q.id] && session.answers[q.id])
+    .map((q) => [q, session.assumed![q.id]!] as const);
+  if (!entries.length) return null;
+  return (
+    <section className="asst__assumed u-rise">
+      <h3 className="asst__h3">Das habe ich schon angenommen <span>· zum Ändern antippen</span></h3>
+      <div className="asst__chips">
+        {entries.map(([q, why]) => (
+          <button key={q.id} className="asst__chip is-btn" disabled={busy} title={why}
+                  onClick={() => onReopen(q.id)}>
+            <strong>{SHORT[q.id] ?? q.prompt}</strong> {optionLabel(session.questions, q.id, session.answers[q.id]!)}
+            <em>{why}</em>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* Position der Frage unter den noch geltenden, die nicht angenommen wurden. */
+function asked(session: AssistantSession) {
+  const vanilla = session.answers.loader?.includes("vanilla");
+  return session.questions.filter((q) => !(vanilla && ["ziel", "komfort"].includes(q.id))
+                                         && !session.assumed?.[q.id]);
+}
+function progress(session: AssistantSession, id: string): [number, number] {
+  const list = asked(session);
+  return [list.findIndex((q) => q.id === id) + 1, list.length];
+}
+function canGoBack(session: AssistantSession, id: string) {
+  const at = session.questions.findIndex((q) => q.id === id);
+  return session.questions.slice(0, at).some((q) => session.answers[q.id]);
 }
 
 /* ---- Fortschritt ----------------------------------------------------- */
@@ -329,8 +465,9 @@ function Steps({ step }: { step: AssistantSession["step"] }) {
 
 /* ---- Eine Frage ------------------------------------------------------ */
 
-function QuestionCard({ question, busy, onAnswer }: {
+function QuestionCard({ question, busy, onAnswer, position, onBack }: {
   question: AssistantQuestion; busy: boolean; onAnswer: (choices: string[]) => void;
+  position: [number, number]; onBack?: () => void;
 }) {
   const [picked, setPicked] = useState<string[]>([]);
 
@@ -344,6 +481,14 @@ function QuestionCard({ question, busy, onAnswer }: {
 
   return (
     <section className="qcard u-rise">
+      <div className="qcard__top">
+        {position[0] > 0 && <span className="qcard__count">Frage {position[0]} von {position[1]}</span>}
+        {onBack && (
+          <button className="qcard__back" onClick={onBack} disabled={busy}>
+            <Icon name="chevron" size={12} />Zurück
+          </button>
+        )}
+      </div>
       <h2 className="qcard__prompt">{question.prompt}</h2>
       <p className="qcard__why">{question.why}</p>
 
@@ -378,10 +523,10 @@ function QuestionCard({ question, busy, onAnswer }: {
 
 /* ---- Auswahl --------------------------------------------------------- */
 
-function Choose({ session, busy, name, onName, onToggle, onContinue, onRetry, onChangeVersion }: {
+function Choose({ session, busy, name, onName, onToggle, onSelect, onContinue, onRetry, onChangeVersion, onBack }: {
   session: AssistantSession; busy: boolean; name: string;
-  onName: (v: string) => void; onToggle: (id: string) => void;
-  onContinue: () => void; onRetry: () => void; onChangeVersion: () => void;
+  onName: (v: string) => void; onToggle: (id: string) => void; onSelect: (ids: string[]) => void;
+  onContinue: () => void; onRetry: () => void; onChangeVersion: () => void; onBack: () => void;
 }) {
   // Eine leere Liste allein sagt nichts: sie bedeutet „sucht noch" *oder*
   // „nichts gefunden". Nur das Backend weiß, welches von beidem gilt.
@@ -424,8 +569,18 @@ function Choose({ session, busy, name, onName, onToggle, onContinue, onRetry, on
       <h2 className="asst__h">Das passt zu deinen Antworten</h2>
       <p className="asst__lead">
         Alle Vorschläge stammen aus einer echten Suche — sie existieren und
-        passen zu Version und Loader. Mehrfach getroffene sind vorausgewählt.
+        passen zu Version und Loader. Mehrfach getroffene sind vorausgewählt,
+        und was du früher behalten oder abgewählt hast, merkt sich der Assistent.
       </p>
+      <div className="asst__bulk">
+        <button className="qcard__back" onClick={onBack} disabled={busy}>
+          <Icon name="chevron" size={12} />Zurück zu den Fragen
+        </button>
+        <span className="topbar__spacer" />
+        <Button size="sm" tone="ghost" disabled={busy}
+                onClick={() => onSelect(session.candidates.map((c) => c.project_id))}>Alle</Button>
+        <Button size="sm" tone="ghost" disabled={busy} onClick={() => onSelect([])}>Keine</Button>
+      </div>
 
       <div className="cands u-stagger">
         {session.candidates.map((c) => {
@@ -440,6 +595,7 @@ function Choose({ session, busy, name, onName, onToggle, onContinue, onRetry, on
                 <span className="cand__meta">
                   <Icon name="download" size={11} />{compact(c.downloads)}
                   {c.matched.length > 1 && <Badge tone="accent">passt mehrfach</Badge>}
+                  {c.learned && <Badge tone="neutral" title="Aus deinen früheren Sitzungen gelernt">{c.learned}</Badge>}
                   {!c.version_exact && (
                     <Badge tone="warn" title="Nur gefunden, weil die Versionsprüfung \
 gelockert wurde — passt möglicherweise nicht exakt.">
@@ -470,8 +626,8 @@ gelockert wurde — passt möglicherweise nicht exakt.">
 
 /* ---- Plan ------------------------------------------------------------ */
 
-function Review({ plan, busy, onApply }: {
-  plan: NonNullable<AssistantSession["plan"]>; busy: boolean; onApply: () => void;
+function Review({ plan, busy, onApply, onBack }: {
+  plan: NonNullable<AssistantSession["plan"]>; busy: boolean; onApply: () => void; onBack: () => void;
 }) {
   const gewaehlt = plan.mods.filter((m) => !m.from_optimization);
   const optimierung = plan.mods.filter((m) => m.from_optimization);
@@ -506,6 +662,7 @@ function Review({ plan, busy, onApply }: {
       </details>
 
       <div className="asst__finish">
+        <Button tone="ghost" disabled={busy} onClick={onBack}>Zurück zur Auswahl</Button>
         <Button tone="primary" size="lg" icon="check" busy={busy} onClick={onApply}>
           Anlegen und installieren
         </Button>

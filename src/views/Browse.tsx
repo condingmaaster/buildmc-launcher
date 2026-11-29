@@ -51,13 +51,13 @@ function unfitReason(r: SearchResult, mc: string, loader: string): string | null
     ? null : `nicht für ${LOADER_LABEL[l] ?? l}`;
 }
 
-export function Browse({ target: start }: { target?: string } = {}) {
+export function Browse({ target: start, query: startQuery }: { target?: string; query?: string } = {}) {
   const instances = useApp((s) => s.instances);
   const notify = useApp((s) => s.notify);
   const reloadInstances = useApp((s) => s.reloadInstances);
   const go = useApp((s) => s.go);
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(startQuery ?? "");
   const [type, setType] = useState<ProjectType>("mod");
   const [scope, setScope] = useState<Scope>("passend");
   const [sort, setSort] = useState<Sort>("relevance");

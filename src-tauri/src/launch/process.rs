@@ -209,6 +209,7 @@ pub fn spawn(
                 }
                 let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
                 super::write_log_line(&path, &line);
+                crate::profile::observe_line(&id, &line);
                 push_line(&id, line.clone());
                 ev.log_line(&id, &line);
             }
@@ -251,6 +252,8 @@ pub fn spawn(
             if let Ok(mut reg) = registry().lock() {
                 reg.remove(&id);
             }
+
+            crate::profile::game_ended(&id);
 
             let code = status
                 .and_then(|s| s.ok())
