@@ -437,8 +437,44 @@ pub fn security_history() -> Vec<crate::security::FileVerdict> {
 }
 
 #[tauri::command]
-pub fn security_allow_hash(sha1: String) -> Result<()> {
-    crate::security::allow_hash(&sha1)
+pub fn security_allow_hash(sha1: String, allowed: Option<bool>) -> Result<()> {
+    crate::security::allow_hash(&sha1, allowed.unwrap_or(true))
+}
+
+/// Alle Dateien einer Instanz mit Herkunft, Inhaltsanalyse und Urteil.
+#[tauri::command]
+pub async fn security_report(instance_id: String) -> Result<crate::security::InstanceReport> {
+    crate::security::report(&instance_id).await
+}
+
+#[tauri::command]
+pub async fn security_report_all() -> Result<Vec<crate::security::InstanceReport>> {
+    crate::security::report_all().await
+}
+
+#[tauri::command]
+pub fn security_reset_cache() -> Result<()> {
+    crate::security::reset_cache()
+}
+
+#[tauri::command]
+pub fn security_quarantine_list() -> Vec<crate::security::quarantine::Entry> {
+    crate::security::quarantine::list()
+}
+
+#[tauri::command]
+pub fn security_quarantine(instance_id: String, filename: String, reason: String) -> Result<crate::security::quarantine::Entry> {
+    crate::security::quarantine::add(&instance_id, &filename, &reason)
+}
+
+#[tauri::command]
+pub fn security_quarantine_restore(id: String) -> Result<crate::security::quarantine::Entry> {
+    crate::security::quarantine::restore(&id)
+}
+
+#[tauri::command]
+pub fn security_quarantine_delete(id: String) -> Result<()> {
+    crate::security::quarantine::delete(&id)
 }
 
 /// Laedt eine bislang unbekannte Datei hoch -- nur auf ausdrueckliche

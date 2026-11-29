@@ -109,6 +109,71 @@ function mockKnown(s: { id?: string; name: string; address: string; favorite?: b
   };
 }
 
+/* ---- Sicherheit (Mock) ----------------------------------------------- */
+const SEC = {
+  key: null as string | null, clamav: false, mode: "warn" as "warn" | "block", auto: true,
+  allowed: new Set<string>(),
+  scans: [] as { instance_id: string; checked_at: string; files: number; risk: number; warn: number; verified: number }[],
+  quarantine: [] as { id: string; instance_id: string; instance_name: string; filename: string; sha1: string; reason: string; moved_at: string }[],
+};
+
+type MockFile = { f: string; mr?: string; lv?: "info" | "warn" | "risk"; t?: string; d?: string; at?: string };
+const SEC_FILES: MockFile[] = [
+  { f: "sodium-fabric-0.6.5+mc1.21.4.jar", mr: "Sodium" },
+  { f: "lithium-fabric-0.14.3+mc1.21.4.jar", mr: "Lithium" },
+  { f: "fabric-api-0.110.5+1.21.4.jar", mr: "Fabric API" },
+  { f: "iris-fabric-1.8.1+mc1.21.4.jar", mr: "Iris Shaders" },
+  { f: "xaeros_minimap_24.6.1_Fabric_1.21.4.jar", mr: "Xaero's Minimap" },
+  { f: "simple-voice-chat-fabric-1.21.4-2.5.26.jar", mr: "Simple Voice Chat", lv: "info",
+    t: "Enthält native Programmteile", d: "Bibliotheken für das Betriebssystem (.dll/.so) -- üblich etwa für Discord-Anbindung oder Grafik.", at: "natives/windows-x64/opus4j.dll" },
+  { f: "modmenu-13.0.2.jar", mr: "Mod Menu", lv: "info",
+    t: "Kann Programme starten", d: "Nutzt ProcessBuilder oder Runtime.exec -- oft nur, um einen Link im Browser zu öffnen.", at: "com.terraformersmc.modmenu.util.OsUtil" },
+  { f: "crashreporter-discord-1.2.jar", lv: "warn",
+    t: "Sendet an einen Webhook oder Bot", d: "Enthält „discord.com/api/webhooks“. Manche Mods melden so Fehler, Diebe ihre Beute.", at: "dev.crash.Reporter" },
+  { f: "FreeCapes-1.21.4.jar", lv: "risk",
+    t: "Greift auf Zugangsdaten zu und sendet ins Netz", d: "Liest Discord-Anmeldung, Minecraft-Launcher-Konten und hat einen Versandweg (discord.com/api/webhooks). Typisch für Konto-Diebe.", at: "a.b.c.Loader" },
+  { f: "OptiFine_1.21.4_HD_U_J3.jar" },
+];
+
+function mockSecSha(f: string) { let h = 0; for (const c of f) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(16).padStart(8, "0").repeat(5); }
+
+function mockVerdict(m: MockFile) {
+  const sha1 = mockSecSha(m.f);
+  const findings = m.lv ? [{ level: m.lv, title: m.t!, detail: m.d!, at: m.at ?? null }] : [];
+  const origin = m.mr ? { source: "modrinth", project_id: m.mr.toLowerCase().replace(/\W+/g, "-"), title: m.mr, icon_url: null } : null;
+  const flagged = m.lv === "risk" || (m.lv === "warn" && !origin);
+  return {
+    sha1, filename: m.f, flagged, checked_at: new Date(Date.now() - 3_600_000).toISOString(),
+    reason: SEC.key ? (origin ? "Von Modrinth bestätigt" : "VirusTotal kennt die Datei nicht") : origin ? "Von Modrinth bestätigt" : "Nicht geprüft (kein Schlüssel, kein ClamAV)",
+    allowed: SEC.allowed.has(sha1), findings, origin,
+    level: flagged ? "risk" : m.lv === "warn" ? "warn" : m.lv ?? "ok",
+    origin_checked: true, external_checked: !!origin, external_flagged: false,
+  };
+}
+
+function mockReport(instanceId: string) {
+  const i = INSTANCES.find((x) => x.id === instanceId);
+  const n = instanceId.charCodeAt(0) % 3;
+  const files = SEC_FILES
+    .filter((m, k) => (n === 0 ? true : n === 1 ? k < 7 || k === 7 : k < 6 || k === 9))
+    .filter((m) => !SEC.quarantine.some((q) => q.instance_id === instanceId && q.filename === m.f))
+    .map(mockVerdict);
+  const checked_at = new Date().toISOString();
+  SEC.scans = SEC.scans.filter((x) => x.instance_id !== instanceId);
+  SEC.scans.push({ instance_id: instanceId, checked_at, files: files.length,
+    risk: files.filter((f) => f.flagged && !f.allowed).length, warn: files.filter((f) => f.level === "warn").length,
+    verified: files.filter((f) => f.origin).length });
+  return { instance_id: instanceId, name: i?.name ?? instanceId, files, checked_at };
+}
+
+function mockSecStatus() {
+  return {
+    virustotal_configured: !!SEC.key, virustotal_key_hint: SEC.key ? `${SEC.key.slice(0, 4)}…${SEC.key.slice(-4)}` : null,
+    clamav_available: SEC.clamav, defender_available: false, platform: "linux", mode: SEC.mode, auto_scan: SEC.auto, known_files: SEC_FILES.length,
+    allowed: SEC.allowed.size, quarantined: SEC.quarantine.length, scans: [...SEC.scans],
+  };
+}
+
 /* Je Inhaltstyp eigene Eintraege -- sonst zeigt jeder Reiter dasselbe,
    und genau das war der Fehler. */
 /** Titel, Beschreibung, Autor, Modrinth-Kennung. */
@@ -864,6 +929,33 @@ const handlers: Record<string, (a: any) => unknown> = {
   },
 
   ai_status: () => AI_STATE,
+  security_status: () => mockSecStatus(),
+  security_set_key: ({ key }: { key: string | null }) => { SEC.key = key?.trim() || null; return mockSecStatus(); },
+  security_set_mode: ({ mode }: { mode: "warn" | "block" }) => { SEC.mode = mode; },
+  security_set_auto_scan: ({ enabled }: { enabled: boolean }) => { SEC.auto = enabled; },
+  security_report: ({ instanceId }: { instanceId: string }) => mockReport(instanceId),
+  security_report_all: () => INSTANCES.map((i) => mockReport(i.id)),
+  security_scan_instance: ({ instanceId }: { instanceId: string }) =>
+    mockReport(instanceId).files.filter((f) => f.flagged && !f.allowed),
+  security_history: () => SEC_FILES.map(mockVerdict),
+  security_allow_hash: ({ sha1, allowed }: { sha1: string; allowed?: boolean }) => {
+    if (allowed === false) SEC.allowed.delete(sha1); else SEC.allowed.add(sha1);
+  },
+  security_reset_cache: () => { SEC.scans = []; },
+  security_upload_unknown: () => undefined,
+  security_quarantine_list: () => [...SEC.quarantine],
+  security_quarantine: ({ instanceId, filename, reason }: { instanceId: string; filename: string; reason: string }) => {
+    const e = { id: `q${Date.now()}`, instance_id: instanceId, instance_name: INSTANCES.find((i) => i.id === instanceId)?.name ?? "",
+                filename, sha1: mockSecSha(filename), reason, moved_at: new Date().toISOString() };
+    SEC.quarantine.unshift(e);
+    return e;
+  },
+  security_quarantine_restore: ({ id }: { id: string }) => {
+    const i = SEC.quarantine.findIndex((q) => q.id === id);
+    const [e] = SEC.quarantine.splice(i, 1);
+    return e;
+  },
+  security_quarantine_delete: ({ id }: { id: string }) => { SEC.quarantine = SEC.quarantine.filter((q) => q.id !== id); },
   ai_set_key: ({ key }: { key: string | null }) => {
     AI_STATE = { ...AI_STATE, configured: !!key,
                  key_hint: key ? `••••••••${key.slice(-4)}` : null };

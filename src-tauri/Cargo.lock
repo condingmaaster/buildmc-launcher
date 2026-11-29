@@ -349,6 +349,7 @@ dependencies = [
 name = "buildmc-launcher"
 version = "0.5.0"
 dependencies = [
+ "aho-corasick",
  "chrono",
  "dirs 5.0.1",
  "discord-rich-presence",

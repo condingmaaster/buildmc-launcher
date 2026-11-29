@@ -368,21 +368,77 @@ export const curseforge = {
    versehentlich das Spiel aussperren.                                    */
 export type SecurityMode = "warn" | "block";
 
+export interface ScanSummary {
+  instance_id: string;
+  checked_at: string;
+  files: number;
+  risk: number;
+  warn: number;
+  verified: number;
+}
+
 export interface SecurityStatus {
   virustotal_configured: boolean;
   virustotal_key_hint: string | null;
   clamav_available: boolean;
+  defender_available: boolean;
+  platform: string;
   mode: SecurityMode;
   auto_scan: boolean;
+  known_files: number;
+  allowed: number;
+  quarantined: number;
+  scans: ScanSummary[];
+}
+
+export type FindingLevel = "info" | "warn" | "risk";
+
+export interface Finding {
+  level: FindingLevel;
+  title: string;
+  detail: string;
+  at: string | null;
+}
+
+export interface FileOrigin {
+  source: string;
+  project_id: string;
+  title: string;
+  icon_url: string | null;
 }
 
 export interface FileVerdict {
   sha1: string;
   filename: string;
+  /** Zählt beim Spielstart als Fund. */
   flagged: boolean;
+  /** Urteil von VirusTotal/ClamAV. */
   reason: string;
   checked_at: string;
   allowed: boolean;
+  findings: Finding[];
+  origin: FileOrigin | null;
+  level: "ok" | FindingLevel;
+  origin_checked: boolean;
+  external_checked: boolean;
+  external_flagged: boolean;
+}
+
+export interface InstanceReport {
+  instance_id: string;
+  name: string;
+  files: FileVerdict[];
+  checked_at: string;
+}
+
+export interface QuarantineEntry {
+  id: string;
+  instance_id: string;
+  instance_name: string;
+  filename: string;
+  sha1: string;
+  reason: string;
+  moved_at: string;
 }
 
 export const security = {
@@ -391,10 +447,20 @@ export const security = {
   setMode: (mode: SecurityMode) => call<void>("security_set_mode", { mode }),
   setAutoScan: (enabled: boolean) => call<void>("security_set_auto_scan", { enabled }),
   scanInstance: (instanceId: string) => call<FileVerdict[]>("security_scan_instance", { instanceId }),
+  report: (instanceId: string) => call<InstanceReport>("security_report", { instanceId }),
+  reportAll: () => call<InstanceReport[]>("security_report_all"),
   history: () => call<FileVerdict[]>("security_history"),
-  allowHash: (sha1: string) => call<void>("security_allow_hash", { sha1 }),
+  allowHash: (sha1: string, allowed = true) => call<void>("security_allow_hash", { sha1, allowed }),
+  resetCache: () => call<void>("security_reset_cache"),
   uploadUnknown: (instanceId: string, filename: string) =>
                    call<void>("security_upload_unknown", { instanceId, filename }),
+  quarantine: {
+    list: () => call<QuarantineEntry[]>("security_quarantine_list"),
+    add: (instanceId: string, filename: string, reason: string) =>
+           call<QuarantineEntry>("security_quarantine", { instanceId, filename, reason }),
+    restore: (id: string) => call<QuarantineEntry>("security_quarantine_restore", { id }),
+    remove: (id: string) => call<void>("security_quarantine_delete", { id }),
+  },
 };
 
 /* ---- Bedrock ------------------------------------------------------------ */
