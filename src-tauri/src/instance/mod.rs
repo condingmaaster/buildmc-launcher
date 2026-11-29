@@ -145,7 +145,7 @@ pub fn list() -> Result<Vec<InstanceConfig>> {
             continue;
         }
         match crate::store::read::<InstanceConfig>(&file) {
-            Ok(c) => out.push(c),
+            Ok(c) => out.push(with_disk_mods(c)),
             Err(e) => eprintln!("[instance] {} übersprungen: {e}", file.display()),
         }
     }
@@ -156,7 +156,25 @@ pub fn list() -> Result<Vec<InstanceConfig>> {
 
 pub fn load(id: &str) -> Result<InstanceConfig> {
     crate::store::read(&paths::instance_config(id)?)
+        .map(with_disk_mods)
         .map_err(|_| Error::not_found(format!("Instanz {id} nicht gefunden")))
+}
+
+/// `mods` in der instance.json wird beim Installieren nicht gepflegt; was
+/// zählt, ist der mods-Ordner. Ohne diesen Abgleich stand überall „0 Mods“,
+/// obwohl 100 Jars im Ordner lagen.
+fn with_disk_mods(mut c: InstanceConfig) -> InstanceConfig {
+    let Ok(dir) = c.game_dir().map(|d| d.join("mods")) else { return c };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return c };
+    let mut jars: Vec<String> = entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.to_ascii_lowercase().ends_with(".jar"))
+        .collect();
+    jars.sort();
+    c.mods = jars;
+    c
 }
 
 pub fn save(config: &InstanceConfig) -> Result<()> {

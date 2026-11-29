@@ -189,6 +189,9 @@ const NEUTRAL: [&str; 12] = [
     "org.lwjgl.",
 ];
 
+/// Mod-IDs aus Forge-Modulnamen, die nie ein Mod-Verursacher sind.
+const NEUTRAL_MODS: [&str; 5] = ["minecraft", "forge", "neoforge", "fml", "mixin"];
+
 /// Bestimmt die verantwortliche Mod.
 ///
 /// Die Meldungen des Mod-Laders sind zuverlaessiger als die Stapelrahmen
@@ -231,6 +234,17 @@ pub fn culprit(lines: &[Line]) -> Option<String> {
         let Some(path) = frame.split('(').next() else { continue };
         // Fabric stellt den Klassenlader voran: "knot//net.minecraft...".
         let path = path.rsplit("//").next().unwrap_or(path);
+        // Forge/NeoForge nennen Modul und Mod: "TRANSFORMER/travelersbackpack@9.1.30/com.tiviacz...".
+        // Ohne das wurde "travelersbackpack@9.1.30/com" am Punkt zerlegt und "1" kam als Verursacher heraus.
+        let mut parts = path.rsplitn(2, '/');
+        let class = parts.next().unwrap_or(path);
+        if let Some(module) = parts.next() {
+            let id = module.rsplit('/').next().unwrap_or(module).split('@').next().unwrap_or("");
+            if module.contains('@') && !NEUTRAL_MODS.contains(&id) && !NEUTRAL.iter().any(|p| class.starts_with(p)) {
+                return Some(id.to_string());
+            }
+        }
+        let path = class;
         if NEUTRAL.iter().any(|p| path.starts_with(p)) {
             continue;
         }
@@ -688,6 +702,14 @@ fn closed_while_loading(root: Option<&Cause>, text: &str) -> bool {
         && (text.contains("Stopping worker threads") || text.contains("Stopping!"))
 }
 
+/// Hat sich das Spiel regulär beendet? Minecraft schreibt beim normalen
+/// Schließen „Stopping!“; bei einem Absturz steht stattdessen ein
+/// Absturzbericht im Protokoll.
+pub fn ended_cleanly(text: &str) -> bool {
+    const CRASH: [&str; 4] = ["Game crashed", "Minecraft Crash Report", "Crash report saved", "Preparing crash report"];
+    text.contains("Stopping!") && !CRASH.iter().any(|c| text.contains(c))
+}
+
 /// Wertet ein Protokoll aus und benennt die wahrscheinlichste Ursache.
 ///
 /// Gibt `None` zurueck, wenn nichts auf einen Fehlschlag hindeutet -- ein
@@ -768,6 +790,27 @@ java.lang.IllegalStateException: Etwas anderes
         // Nicht die Essential-Zeile von vorher.
         assert_eq!(d.culprit_mod.as_deref(), Some("jellysquid"));
         assert_eq!(d.cause, "Unbehandelter Fehler (IllegalStateException), vermutlich durch jellysquid");
+    }
+
+    #[test]
+    fn forge_modulrahmen_nennt_die_mod() {
+        let t = log("
+[08:10:00] [Render thread/ERROR]: Kaputt
+java.lang.ArrayIndexOutOfBoundsException: Index 1 out of bounds for length 0
+\tat java.base/java.util.ArrayList.add(ArrayList.java:455)
+\tat TRANSFORMER/travelersbackpack@9.1.30/com.tiviacz.travelersbackpack.config.TravelersBackpackConfig$Server.loadItemsFromConfig(TravelersBackpackConfig.java:491)
+");
+        let d = analyze(&t).expect("Diagnose");
+        assert_eq!(d.culprit_mod.as_deref(), Some("travelersbackpack"));
+    }
+
+    #[test]
+    fn fehler_mit_normalem_ende_ist_kein_absturz() {
+        let ok = "[19:15:08] [Worker/ERROR]: Received invalid data\n[19:15:08] [Render thread/INFO]: Stopping!\n";
+        assert!(ended_cleanly(ok));
+        let crash = "[19:15:08] [Render thread/INFO]: Stopping!\n---- Minecraft Crash Report ----\n";
+        assert!(!ended_cleanly(crash));
+        assert!(!ended_cleanly("[19:15:08] [main/ERROR]: Kaputt\n"));
     }
 
     #[test]

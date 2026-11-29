@@ -584,6 +584,28 @@ pub fn analyze_instance(instance_id: &str) -> Result<Option<Diagnosis>> {
     Ok(analyze(&std::fs::read_to_string(path)?))
 }
 
+/// Wie `analyze_instance`, aber nur, wenn der letzte Lauf wirklich
+/// abgestürzt ist. Ein Fehler im Protokoll heißt nicht, dass das Spiel
+/// abgestürzt ist: Essentials Discord-Anbindung oder ein Mod-Config-Fehler
+/// landen als ERROR im Log, das Spiel läuft weiter und endet mit
+/// „Stopping!“. Die Startseite meldete so vier Abstürze, die keine waren.
+pub fn crashed_last_run(instance_id: &str) -> Result<Option<Diagnosis>> {
+    let from_memory = process::log_of(instance_id).join("\n");
+    let text = if !from_memory.trim().is_empty() {
+        from_memory
+    } else {
+        let path = log_path(instance_id)?;
+        if !path.exists() {
+            return Ok(None);
+        }
+        std::fs::read_to_string(path)?
+    };
+    if diagnose::ended_cleanly(&text) {
+        return Ok(None);
+    }
+    Ok(analyze(&text))
+}
+
 /// Schlaegt JVM-Schalter vor.
 ///
 /// Abgeleitet aus dem zugewiesenen Speicher, der Java-Fassung und der
@@ -606,11 +628,6 @@ pub fn suggest_flags(instance: &InstanceConfig, java_major: u32) -> Vec<String> 
     }
 
     out.push("-XX:+AlwaysPreTouch".into());
-
-    // Viele Mods laden sehr viele Klassen.
-    if instance.mods.len() > 60 {
-        out.push("-XX:MaxMetaspaceSize=512m".into());
-    }
 
     // Grosse Halden profitieren von grossen Speicherseiten.
     if instance.max_ram >= 8192 {
@@ -641,10 +658,10 @@ mod flag_tests {
     }
 
     #[test]
-    fn viele_mods_bekommen_mehr_klassenspeicher() {
-        assert!(!suggest_flags(&instance(10, 4096), 21)
-            .iter().any(|x| x.contains("Metaspace")));
-        assert!(suggest_flags(&instance(96, 4096), 21)
+    fn viele_mods_deckeln_den_klassenspeicher_nicht() {
+        // MaxMetaspaceSize ist eine Obergrenze (Standard: unbegrenzt) --
+        // bei 100+ Forge-Mods führte 512m zu OutOfMemoryError: Metaspace.
+        assert!(!suggest_flags(&instance(120, 4096), 21)
             .iter().any(|x| x.contains("Metaspace")));
     }
 

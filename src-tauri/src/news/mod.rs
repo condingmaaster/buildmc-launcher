@@ -155,7 +155,7 @@ pub async fn insights() -> Result<Vec<Insight>> {
 
     // 2. Absturz im letzten Lauf (verschwindet mit dem nächsten Start).
     for instance in &instances {
-        if let Ok(Some(d)) = crate::launch::analyze_instance(&instance.id) {
+        if let Ok(Some(d)) = crate::launch::crashed_last_run(&instance.id) {
             out.push(Insight {
                 kind: "crash".into(),
                 title: format!("{} ist abgestürzt", instance.name),
