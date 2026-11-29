@@ -5,6 +5,7 @@ import { Icon, type IconName } from "../components/Icon";
 import { Badge, Button } from "../components/ui";
 import { ago, num, playtime } from "../lib/format";
 import type { Instance } from "../lib/types";
+import { HomeUpdates } from "./HomeUpdates";
 import "./home.css";
 
 /* Startseite: das Spiel von gestern mit einem Klick fortsetzen, sehen, was
@@ -18,7 +19,7 @@ function readDismissed(): string[] {
   try { return JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "[]") as string[]; } catch { return []; }
 }
 function writeDismissed(v: string[]) {
-  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(v.slice(-50))); } catch { /* egal */ }
+  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(v)); } catch { /* egal */ }
 }
 
 const INSIGHT_ICON: Record<string, IconName> = {
@@ -74,11 +75,13 @@ export function Home() {
 
   const insights = (data?.insights ?? []).filter((i) => !dismissed.includes(i.kind + i.title + i.detail));
   const sources = [...new Set((data?.headlines ?? []).map((h) => h.source))];
-  const news = (data?.headlines ?? []).filter((h) => source === "alle" || h.source === source);
+  // Fällt die gewählte Quelle nach dem Aktualisieren weg, wieder alle zeigen.
+  const picked = sources.includes(source) ? source : "alle";
+  const news = (data?.headlines ?? []).filter((h) => picked === "alle" || h.source === picked);
   const name = accounts.find((a) => a.active)?.username;
 
   function dismiss(key: string) {
-    const next = [...dismissed, key];
+    const next = [...dismissed, key].slice(-50);
     setDismissed(next);
     writeDismissed(next);
   }
@@ -174,14 +177,16 @@ export function Home() {
           </section>
         )}
 
+        <HomeUpdates />
+
         <section className="home__block">
           <div className="home__news-head">
             <h2 className="home__h">Neuigkeiten</h2>
             {sources.length > 1 && (
               <div className="home__chips" role="tablist" aria-label="Quelle">
                 {["alle", ...sources].map((s) => (
-                  <button key={s} role="tab" aria-selected={source === s}
-                          className={`home__chip${source === s ? " is-on" : ""}`} onClick={() => setSource(s)}>
+                  <button key={s} role="tab" aria-selected={picked === s}
+                          className={`home__chip${picked === s ? " is-on" : ""}`} onClick={() => setSource(s)}>
                     {s === "alle" ? "Alle" : s}
                   </button>
                 ))}
@@ -193,7 +198,7 @@ export function Home() {
           ) : news.length ? (
             <div className="home__news">
               {news.map((n) => (
-                <a key={n.link} href={n.link} className="home__news-card"
+                <a key={n.source + n.link} href={n.link} className="home__news-card"
                    onClick={(e) => { e.preventDefault(); void api.system.openExternal(n.link); }}>
                   <span className="home__news-meta">
                     <Badge tone="accent">{n.source}</Badge>
