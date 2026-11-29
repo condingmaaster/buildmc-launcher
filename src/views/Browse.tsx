@@ -380,7 +380,7 @@ export function Browse({ target: start, query: startQuery }: { target?: string; 
         {alle ? (
           <span className="browse__scope">{type === "modpack"
             ? "Modpacks werden als neue Instanz installiert"
-            : "ohne Versions- und Loader-Filter"}</span>
+            : <>alle Treffer, ungefiltert{inst && <> · „nicht für …“ heißt: passt nicht zu <strong>{inst.name}</strong> ({inst.mc_version})</>}</>}</span>
         ) : inst && (
           <span className="browse__scope">
             {type === "shader" ? "Shaderpakete für " : "gefiltert auf "}

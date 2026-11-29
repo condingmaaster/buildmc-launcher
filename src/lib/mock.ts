@@ -1099,6 +1099,7 @@ const handlers: Record<string, (a: any) => unknown> = {
     return { target,
       ready: [m("Sodium", "sodium"), m("Lithium", "lithium"), m("Iris", "iris"), m("Mod Menu", "modmenu"), m("Fabric API", "fabric-api")],
       missing: [m("Dynamic Crosshair Compat", "dcc"), m("Mace Aim", "mace-aim")],
+      neoforge: [m("AppleSkin", "appleskin"), m("Cloth Config API", "cloth-config")],
       unknown: [m("eigene-mod", "x")] };
   },
   suggest_projects: async ({ ids }: { ids: string[] }) => {

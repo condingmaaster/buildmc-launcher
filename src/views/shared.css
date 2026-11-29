@@ -15,6 +15,7 @@
 
 .pane {
   padding: var(--s-5) var(--s-6) var(--s-8);
+  max-width: 1180px;
 }
 
 .pane--form { max-width: 720px; display: flex; flex-direction: column; gap: var(--s-4); }

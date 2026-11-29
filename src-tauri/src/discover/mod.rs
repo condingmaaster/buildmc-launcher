@@ -553,6 +553,10 @@ pub struct RadarReport {
     pub ready: Vec<RadarMod>,
     /// Bei Modrinth bekannt, aber noch ohne Fassung fuer die Zielversion.
     pub missing: Vec<RadarMod>,
+    /// Nur bei Forge-Instanzen: fehlt fuer Forge, gibt es aber fuer
+    /// NeoForge. Ab 1.20.2 sind viele Mods ganz zu NeoForge gewechselt --
+    /// ohne diese Liste stand AppleSkin fuer 1.21.9 als "fehlt" da.
+    pub neoforge: Vec<RadarMod>,
     /// Nicht bei Modrinth -- dazu laesst sich nichts sagen.
     pub unknown: Vec<RadarMod>,
 }
@@ -585,6 +589,11 @@ pub async fn radar(instance_id: &str, target: &str) -> Result<RadarReport> {
     let list: Vec<String> = hashes.iter().map(|(_, h)| h.clone()).collect();
     let known = crate::modrinth::versions_by_hash(&list).await?;
     let ready = updates_for(&list, &loader, target).await?;
+    let neo = if loader == "forge" {
+        updates_for(&list, "neoforge", target).await.unwrap_or_default()
+    } else {
+        HashMap::new()
+    };
 
     let entry = |i: usize| {
         let m = &mods[i];
@@ -599,18 +608,21 @@ pub async fn radar(instance_id: &str, target: &str) -> Result<RadarReport> {
         target: target.to_string(),
         ready: Vec::new(),
         missing: Vec::new(),
+        neoforge: Vec::new(),
         unknown: Vec::new(),
     };
     for (i, hash) in &hashes {
         if ready.contains_key(hash) {
             report.ready.push(entry(*i));
+        } else if neo.contains_key(hash) {
+            report.neoforge.push(entry(*i));
         } else if known.contains_key(hash) {
             report.missing.push(entry(*i));
         } else {
             report.unknown.push(entry(*i));
         }
     }
-    for list in [&mut report.ready, &mut report.missing, &mut report.unknown] {
+    for list in [&mut report.ready, &mut report.missing, &mut report.neoforge, &mut report.unknown] {
         list.sort_by_key(|m| m.name.to_lowercase());
     }
     Ok(report)

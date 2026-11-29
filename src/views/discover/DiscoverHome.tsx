@@ -177,7 +177,8 @@ function Radar({ inst }: { inst: Instance }) {
   }
 
   if (!versions.length) return null;
-  const total = report ? report.ready.length + report.missing.length + report.unknown.length : 0;
+  const neo = report?.neoforge ?? [];
+  const total = report ? report.ready.length + report.missing.length + neo.length + report.unknown.length : 0;
 
   return (
     <Section icon="refresh" title="Upgrade-Radar"
@@ -200,9 +201,10 @@ function Radar({ inst }: { inst: Instance }) {
             <div className="radar__score">
               <strong>{report.ready.length} von {total}</strong>
               <span>
-                {report.missing.length === 0 && report.unknown.length === 0
+                {report.missing.length === 0 && report.unknown.length === 0 && neo.length === 0
                   ? `Alle Mods gibt es schon für ${report.target}. Der Wechsel kann losgehen.`
                   : `Mods gibt es schon für ${report.target}.`}
+                {neo.length > 0 && ` Mit NeoForge statt Forge wären es ${report.ready.length + neo.length}.`}
               </span>
             </div>
             <Meter value={report.ready.length} max={total}
@@ -212,6 +214,16 @@ function Radar({ inst }: { inst: Instance }) {
                 <span className="radar__label">Fehlen noch ({report.missing.length})</span>
                 <ul>
                   {report.missing.map((m) => (
+                    <li key={m.filename}><ProjectIcon title={m.name} url={m.icon_url} size={20} />{m.name}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {neo.length > 0 && (
+              <div className="radar__list">
+                <span className="radar__label">Gibt es nur für NeoForge ({neo.length})</span>
+                <ul>
+                  {neo.map((m) => (
                     <li key={m.filename}><ProjectIcon title={m.name} url={m.icon_url} size={20} />{m.name}</li>
                   ))}
                 </ul>

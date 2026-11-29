@@ -801,6 +801,8 @@ export interface RadarReport {
   target: string;
   ready: RadarMod[];
   missing: RadarMod[];
+  /** Nur Forge-Instanzen: fehlt für Forge, gibt es aber für NeoForge. */
+  neoforge: RadarMod[];
   unknown: RadarMod[];
 }
 
