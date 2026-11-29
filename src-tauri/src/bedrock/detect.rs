@@ -201,8 +201,6 @@ pub fn status() -> Result<BedrockStatus> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn google_login_gruppe_wird_erkannt() {
         let text = "[General]\nkey=abc\n\n[googlelogin]\nencrypted=xyz\nidentifier=abc123\n";

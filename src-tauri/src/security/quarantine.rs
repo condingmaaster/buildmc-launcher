@@ -83,13 +83,18 @@ pub fn add(instance_id: &str, filename: &str, reason: &str) -> Result<Entry> {
     Ok(entry)
 }
 
-/// `rename`, über Laufwerksgrenzen hinweg als Kopieren + Löschen.
+/// `rename`, über Laufwerksgrenzen hinweg als Kopieren + Löschen. Lässt
+/// sich das Original danach nicht löschen (unter Windows etwa gesperrt),
+/// wird die Kopie wieder entfernt -- die Datei liegt nie an beiden Orten.
 fn move_file(src: &std::path::Path, dst: &std::path::Path) -> Result<()> {
     if std::fs::rename(src, dst).is_ok() {
         return Ok(());
     }
     std::fs::copy(src, dst)?;
-    std::fs::remove_file(src)?;
+    if let Err(e) = std::fs::remove_file(src) {
+        let _ = std::fs::remove_file(dst);
+        return Err(e.into());
+    }
     Ok(())
 }
 

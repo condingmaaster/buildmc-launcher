@@ -429,9 +429,11 @@ pub fn curseforge_set_key(key: Option<String>) -> Result<crate::curseforge::Stat
    sind fuer das Verwaltungscenter -- Status ansehen, Schluessel setzen,
    von Hand neu pruefen, einen Fehlalarm bewusst uebergehen.          */
 
+/// Asynchron: liest den ganzen Prüf-Cache und fragt ClamAV/Defender nach
+/// der Version -- auf dem Hauptthread würde das die Oberfläche kurz einfrieren.
 #[tauri::command]
-pub fn security_status() -> crate::security::Status {
-    crate::security::status()
+pub async fn security_status() -> Result<crate::security::Status> {
+    blocking(|| Ok(crate::security::status())).await
 }
 
 #[tauri::command]

@@ -103,15 +103,20 @@ pub fn clean(key: &str) -> Result<u64> {
     };
     let mut freed = 0;
     for t in targets {
-        let before = size_of(&t);
-        if t.is_file() {
+        // Links nie folgen: zeigt `cache` auf einen Ordner woanders, wird dort
+        // nichts gelöscht.
+        let Ok(meta) = std::fs::symlink_metadata(&t) else { continue };
+        if meta.is_file() {
+            let before = meta.len();
             if std::fs::remove_file(&t).is_ok() { freed += before; }
-        } else if t.is_dir() {
+        } else if meta.is_dir() {
             // Den Ordner selbst behalten; was gerade benutzt wird, bleibt liegen.
-            for e in std::fs::read_dir(&t)?.flatten() {
+            let Ok(read) = std::fs::read_dir(&t) else { continue };
+            for e in read.flatten() {
                 let p = e.path();
                 let s = size_of(&p);
-                let ok = if p.is_dir() { std::fs::remove_dir_all(&p).is_ok() } else { std::fs::remove_file(&p).is_ok() };
+                let is_dir = e.file_type().is_ok_and(|ft| ft.is_dir());
+                let ok = if is_dir { std::fs::remove_dir_all(&p).is_ok() } else { std::fs::remove_file(&p).is_ok() };
                 if ok { freed += s; }
             }
         }

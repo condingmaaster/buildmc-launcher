@@ -39,7 +39,10 @@ export function Security() {
   const [quarantine, setQuarantine] = useState<QuarantineEntry[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
 
-  const loadStatus = useCallback(() => void api.security.status().then(setStatus).catch(() => setStatus(null)), []);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const loadStatus = useCallback(() => void api.security.status()
+    .then((st) => { setStatus(st); setStatusError(null); })
+    .catch((e) => setStatusError(String(e))), []);
   const loadQuarantine = useCallback(() => void api.security.quarantine.list().then(setQuarantine).catch(() => setQuarantine([])), []);
   useEffect(() => { loadStatus(); loadQuarantine(); }, [loadStatus, loadQuarantine]);
 
@@ -170,7 +173,15 @@ export function Security() {
     };
   }, [status, reports, instances]);
 
-  if (!status) return null;
+  if (!status) {
+    return statusError ? (
+      <div className="sec u-scroll">
+        <Empty icon="shield" title="Sicherheitsstatus nicht lesbar" detail={statusError}
+               action={<Button size="sm" icon="refresh" onClick={loadStatus}>Erneut versuchen</Button>} />
+      </div>
+    ) : null;
+  }
+  const failed = (e: unknown) => notify({ kind: "risk", title: "Das hat nicht geklappt", detail: String(e) });
 
   const windows = status.platform === "windows";
   const localOk = windows ? status.defender_available : status.clamav_available;
@@ -315,7 +326,7 @@ export function Security() {
               </span>
             </div>
             <Switch checked={status.auto_scan}
-                    onChange={(v) => void api.security.setAutoScan(v).then(loadStatus)}
+                    onChange={(v) => void api.security.setAutoScan(v).then(loadStatus).catch(failed)}
                     label="Pflichtprüfung vor jedem Start" />
           </div>
           <div className="setrow">
@@ -326,7 +337,7 @@ export function Security() {
               </span>
             </div>
             <Segmented value={status.mode} label="Bei einem Fund"
-                       onChange={(m: SecurityMode) => void api.security.setMode(m).then(loadStatus)}
+                       onChange={(m: SecurityMode) => void api.security.setMode(m).then(loadStatus).catch(failed)}
                        options={[{ value: "warn", label: "Warnen" }, { value: "block", label: "Blockieren" }]} />
           </div>
           <div className="setrow">
@@ -340,7 +351,7 @@ export function Security() {
               setReports({});
               loadStatus();
               notify({ kind: "info", title: "Zwischenspeicher geleert", detail: "Die nächste Prüfung sieht sich alles neu an." });
-            })}>Zurücksetzen</Button>
+            }).catch(failed)}>Zurücksetzen</Button>
           </div>
         </section>
 

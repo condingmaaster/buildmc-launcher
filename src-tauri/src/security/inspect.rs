@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 
 /// Hochzählen, wenn sich die Prüfregeln ändern -- dann wird jede Datei
 /// beim nächsten Mal neu angesehen (ohne VirusTotal erneut zu fragen).
-pub const ENGINE: u32 = 1;
+pub const ENGINE: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -142,6 +142,9 @@ fn class_name(entry: &str) -> String {
 struct Scan {
     findings: Vec<Finding>,
     budget: u64,
+    /// Klassen/Archive, die wegen Größe, Tiefe oder Lesefehler nicht
+    /// angesehen wurden -- dahinter könnte sich etwas verstecken.
+    skipped: u32,
 }
 
 impl Scan {
@@ -234,7 +237,7 @@ impl Scan {
             return;
         };
         for i in 0..zip.len() {
-            let Ok(mut entry) = zip.by_index(i) else { continue };
+            let Ok(mut entry) = zip.by_index(i) else { self.skipped += 1; continue };
             if !entry.is_file() {
                 continue;
             }
@@ -260,16 +263,18 @@ impl Scan {
                 continue;
             }
             let is_class = lower.ends_with(".class");
-            let is_jar = lower.ends_with(".jar") && depth < MAX_DEPTH;
+            let is_jar = lower.ends_with(".jar");
             if !is_class && !is_jar {
                 continue;
             }
             let size = entry.size();
-            if size > MAX_ENTRY || self.budget + size > MAX_TOTAL {
+            if (is_jar && depth >= MAX_DEPTH) || size > MAX_ENTRY || self.budget + size > MAX_TOTAL {
+                self.skipped += 1;
                 continue;
             }
             let mut buf = Vec::with_capacity(size as usize);
             if (&mut entry).take(MAX_ENTRY).read_to_end(&mut buf).is_err() {
+                self.skipped += 1;
                 continue;
             }
             self.budget += buf.len() as u64;
@@ -295,6 +300,18 @@ pub fn inspect(path: &Path) -> Vec<Finding> {
             at: None,
         }),
     }
+    if scan.skipped > 0 {
+        scan.push(Finding {
+            level: Level::Warn,
+            title: "Nicht vollständig geprüft".into(),
+            detail: format!(
+                "{} Teil(e) waren zu groß, zu tief verschachtelt oder nicht lesbar und wurden nicht \
+                 angesehen. Bei Mods von Modrinth unbedenklich, sonst lieber genauer hinsehen.",
+                scan.skipped
+            ),
+            at: None,
+        });
+    }
     scan.findings.sort_by(|a, b| b.level.cmp(&a.level));
     scan.findings
 }
@@ -302,6 +319,18 @@ pub fn inspect(path: &Path) -> Vec<Finding> {
 pub fn inspect_bytes(bytes: Vec<u8>) -> Vec<Finding> {
     let mut scan = Scan::default();
     scan.archive(std::io::Cursor::new(bytes), 0);
+    if scan.skipped > 0 {
+        scan.push(Finding {
+            level: Level::Warn,
+            title: "Nicht vollständig geprüft".into(),
+            detail: format!(
+                "{} Teil(e) waren zu groß, zu tief verschachtelt oder nicht lesbar und wurden nicht \
+                 angesehen. Bei Mods von Modrinth unbedenklich, sonst lieber genauer hinsehen.",
+                scan.skipped
+            ),
+            at: None,
+        });
+    }
     scan.findings.sort_by(|a, b| b.level.cmp(&a.level));
     scan.findings
 }

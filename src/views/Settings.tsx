@@ -573,6 +573,10 @@ export function DeviceCode({ start, onDone, onCancel }: {
 }) {
   const [fehler, setFehler] = useState("");
   const [kopiert, setKopiert] = useState(false);
+  /* onDone kommt meist als neuer Inline-Pfeil -- über eine Ref, damit ein
+     Neurendern der Eltern die Abfrage nicht neu startet. */
+  const fertig = useRef(onDone);
+  fertig.current = onDone;
 
   useEffect(() => {
     let laeuft = true;
@@ -583,9 +587,11 @@ export function DeviceCode({ start, onDone, onCancel }: {
         if (!laeuft) return;
         try {
           const ergebnis = await api.auth.poll(start.device_code);
-          if (ergebnis.status === "ready") { laeuft = false; void onDone(ergebnis.account); return; }
+          if (!laeuft) return; // inzwischen abgebrochen
+          if (ergebnis.status === "ready") { laeuft = false; void fertig.current(ergebnis.account); return; }
           if (ergebnis.status === "slow_down") { abstandMs += 5000; }
         } catch (e) {
+          if (!laeuft) return;
           laeuft = false;
           setFehler(String(e));
           return;
@@ -594,7 +600,7 @@ export function DeviceCode({ start, onDone, onCancel }: {
     };
     void tick();
     return () => { laeuft = false; };
-  }, [start.device_code, start.interval, onDone]);
+  }, [start.device_code, start.interval]);
 
   return (
     <div className="sheet__scrim" onClick={onCancel}>
@@ -1222,6 +1228,27 @@ function DiagRow({ config }: Ctx) {
 
 /** Felder, die sich zwischen Rechnern übertragen lassen. Pfade (Java),
  *  Einrichtungsstand und Hinweis-Zeitpunkte gehören zum einzelnen Rechner. */
+/* Grenzen für Zahlen beim Einfügen -- ein „max_ram: -1“ aus einer
+   bearbeiteten Datei darf nicht durchrutschen. */
+const RANGE: Partial<Record<keyof Config, [number, number]>> = {
+  min_ram: [256, 262144], max_ram: [512, 262144], concurrent_downloads: [1, 64],
+  snapshot_keep: [1, 30], world_backup_keep: [1, 20],
+};
+
+/** Passt der eingefügte Wert zum bisherigen? Nur einfache Werte; bei leerem
+    bisherigem Wert (null/fehlt) zählt jeder einfache Wert. */
+function fits(v: unknown, have: unknown, range?: [number, number]) {
+  const simple = (x: unknown) => typeof x === "string" || typeof x === "number" || typeof x === "boolean";
+  if (v === null) return have === null || have === undefined;
+  if (!simple(v)) return false;
+  if (have !== null && have !== undefined && typeof v !== typeof have) return false;
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) return false;
+    if (range && (v < range[0] || v > range[1])) return false;
+  }
+  return true;
+}
+
 const TRANSFER_KEYS: (keyof Config)[] = [
   "theme", "accent_color", "background_shade", "min_ram", "max_ram", "use_zgc", "concurrent_downloads",
   "verify_sha1", "close_on_launch", "auto_update", "discord_rpc", "desktop_notifications", "performance_mode",
@@ -1245,19 +1272,17 @@ function TransferBlock({ config, patch }: Ctx) {
     }
   }
 
-  function importIt() {
+  async function importIt() {
     try {
       const raw = JSON.parse(text) as Record<string, unknown>;
       if (raw.buildmc_settings !== 1) throw new Error("Das sind keine BuildMC-Einstellungen.");
       const next: Record<string, unknown> = {};
       for (const k of TRANSFER_KEYS) {
-        const have = config[k];
-        // Nur Felder mit passendem Typ -- ein verirrter Text darf keine Zahl ersetzen.
-        if (k in raw && (have === undefined || typeof raw[k] === typeof have)) next[k] = raw[k];
+        if (k in raw && fits(raw[k], config[k], RANGE[k])) next[k] = raw[k];
       }
       const n = Object.keys(next).length;
       if (!n) throw new Error("Nichts Übernehmbares gefunden.");
-      void patch(next as Partial<Config>);
+      await patch(next as Partial<Config>);
       setText("");
       setOpen(false);
       notify({ kind: "ok", title: `${n} Einstellungen übernommen` });
@@ -1280,7 +1305,7 @@ function TransferBlock({ config, patch }: Ctx) {
           <textarea className="input cfg__paste" rows={5} value={text} placeholder="Kopierte Einstellungen hier einfügen"
                     aria-label="Einstellungen einfügen" onChange={(e) => setText(e.target.value)} />
           <div className="acc__add">
-            <Button size="sm" tone="primary" icon="check" disabled={!text.trim()} onClick={importIt}>Übernehmen</Button>
+            <Button size="sm" tone="primary" icon="check" disabled={!text.trim()} onClick={() => void importIt()}>Übernehmen</Button>
           </div>
         </div>
       )}

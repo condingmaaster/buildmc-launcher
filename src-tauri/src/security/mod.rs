@@ -121,10 +121,12 @@ impl FileVerdict {
 
     /// Gesamturteil. Gefahr aus der Inhaltsanalyse oder ein Treffer von
     /// VirusTotal/ClamAV ist ein Fund; eine Warnung nur, wenn die Datei
-    /// nicht nachweislich von Modrinth stammt.
+    /// nicht nachweislich von Modrinth stammt. Konnte die Herkunft nicht
+    /// geprüft werden (offline), zählt sie als unbekannt -- sonst würde ein
+    /// fehlendes Netz Warnungen stillschweigend durchwinken.
     fn judge(&mut self) {
         let worst = self.worst();
-        let unknown = self.origin_checked && self.origin.is_none();
+        let unknown = self.origin.is_none();
         self.flagged = self.external_flagged
             || worst == Some(Level::Risk)
             || (worst == Some(Level::Warn) && unknown);
@@ -356,8 +358,29 @@ async fn hash_blocking(dir: PathBuf, with_disabled: bool) -> Result<Vec<(PathBuf
 /// leere Liste heisst "alles in Ordnung", nie ein Fehler nur weil kein
 /// Schluessel hinterlegt ist.
 pub async fn verify_instance(instance_id: &str) -> Result<Vec<FileVerdict>> {
-    let files = hash_blocking(crate::mods::mods_dir(instance_id)?, false).await?;
-    Ok(check(files).await?.into_iter().filter(|v| v.flagged && !v.allowed).collect())
+    let dir = crate::mods::mods_dir(instance_id)?;
+    let files = hash_blocking(dir.clone(), false).await?;
+    let unreadable = unreadable_jars(&dir, &files);
+    let mut out: Vec<FileVerdict> = check(files).await?.into_iter().filter(|v| v.flagged && !v.allowed).collect();
+    // Eine Mod, die sich nicht lesen lässt, ist ungeprüft -- nicht harmlos.
+    for filename in unreadable {
+        let mut v = FileVerdict::fresh(String::new(), filename);
+        v.flagged = true;
+        v.level = "risk".into();
+        v.reason = "Die Datei ließ sich nicht lesen und daher nicht prüfen".into();
+        out.push(v);
+    }
+    Ok(out)
+}
+
+/// `.jar`-Dateien im Ordner, die beim Hashen fehlten (gesperrt, unlesbar).
+fn unreadable_jars(dir: &Path, hashed: &[(PathBuf, String, String)]) -> Vec<String> {
+    let Ok(read) = std::fs::read_dir(dir) else { return Vec::new() };
+    read.flatten()
+        .filter(|e| e.path().is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".jar") && !hashed.iter().any(|h| &h.2 == n))
+        .collect()
 }
 
 /// Bericht einer Instanz fuer die Oberflaeche.
@@ -382,10 +405,19 @@ pub async fn report(instance_id: &str) -> Result<InstanceReport> {
 /// kosten dank Zwischenspeicher nur einmal.
 pub async fn report_all() -> Result<Vec<InstanceReport>> {
     let mut out = Vec::new();
+    let mut failed = Vec::new();
     for inst in crate::instance::list().unwrap_or_default() {
-        if let Ok(r) = report(&inst.id).await {
-            out.push(r);
+        match report(&inst.id).await {
+            Ok(r) => out.push(r),
+            Err(e) => failed.push(format!("{}: {e}", inst.name)),
         }
+    }
+    // Nicht „alles unauffällig“ melden, wenn eine Instanz gar nicht geprüft wurde.
+    if out.is_empty() && !failed.is_empty() {
+        return Err(crate::Error::other(format!("Prüfung fehlgeschlagen – {}", failed.join("; "))));
+    }
+    for f in &failed {
+        eprintln!("[security] Instanz nicht geprüft: {f}");
     }
     Ok(out)
 }
@@ -532,6 +564,11 @@ mod tests {
         let mut v = eintrag(Some(Level::Warn), false);
         v.judge();
         assert!(v.flagged, "Warnung bei unbekannter Herkunft ist ein Fund");
+
+        let mut v = eintrag(Some(Level::Warn), false);
+        v.origin_checked = false;
+        v.judge();
+        assert!(v.flagged, "Offline ungeprüfte Herkunft winkt Warnungen nicht durch");
 
         let mut v = eintrag(Some(Level::Risk), true);
         v.judge();
