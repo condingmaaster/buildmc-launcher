@@ -2,7 +2,7 @@ import { editionHome, useApp, type Edition, type View } from "../lib/store";
 import { Icon, type IconName } from "../components/Icon";
 import { Avatar } from "../components/Avatar";
 
-const JAVA_NAV: { name: View["name"]; icon: IconName; label: string }[] = [
+export const JAVA_NAV: { name: View["name"]; icon: IconName; label: string }[] = [
   { name: "home",     icon: "home",    label: "Start" },
   { name: "library",  icon: "library", label: "Bibliothek" },
   { name: "browse",   icon: "compass", label: "Entdecken" },

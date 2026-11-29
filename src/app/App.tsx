@@ -5,6 +5,7 @@ import { Toasts } from "./Toasts";
 import { DownloadBar } from "./DownloadBar";
 import { UpdateNotice } from "./UpdateNotice";
 import { WatchCheck } from "./WatchCheck";
+import { Palette } from "./Palette";
 import { Gallery } from "../views/Gallery";
 import { Home } from "../views/Home";
 import { Library } from "../views/Library";
@@ -47,6 +48,7 @@ export function App() {
         {view.name === "rust" && <RustEdition variant="horizon" />}
         {view.name === "bhh" && <RustEdition variant="bhh" />}
       </main>
+      <Palette />
       <Toasts />
       <DownloadBar />
       <UpdateNotice />
