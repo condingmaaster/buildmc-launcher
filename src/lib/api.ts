@@ -31,6 +31,17 @@ export const system = {
   autostartAvailable: () => call<boolean>("autostart_available"),
 };
 
+/* ---- Datenordner ------------------------------------------------------ */
+export interface DataPart { key: string; label: string; detail: string; bytes: number; cleanable: boolean }
+export interface DataOverview { root: string; total: number; parts: DataPart[] }
+
+export const data = {
+  overview: () => call<DataOverview>("data_overview"),
+  /** Leert Cache, Protokolle oder alte Downloads; meldet die frei gewordenen Bytes. */
+  clean: (key: string) => call<number>("data_clean", { key }),
+  openFolder: () => call<void>("open_data_dir"),
+};
+
 /* ---- Konten ---------------------------------------------------------- */
 export const auth = {
   list:        () => call<Account[]>("get_accounts"),                              // 0.1.3

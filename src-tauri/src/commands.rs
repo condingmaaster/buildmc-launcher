@@ -121,6 +121,27 @@ pub fn open_external(url: String) -> Result<()> {
         .map_err(|e| crate::Error::other(format!("Adresse ließ sich nicht öffnen: {e}")))
 }
 
+/* ---- Datenordner ------------------------------------------------------ */
+
+#[tauri::command]
+pub async fn data_overview() -> Result<crate::datausage::Overview> {
+    tokio::task::spawn_blocking(crate::datausage::overview).await
+        .map_err(|e| crate::Error::other(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn data_clean(key: String) -> Result<u64> {
+    tokio::task::spawn_blocking(move || crate::datausage::clean(&key)).await
+        .map_err(|e| crate::Error::other(e.to_string()))?
+}
+
+#[tauri::command]
+pub fn open_data_dir() -> Result<()> {
+    let root = crate::paths::root()?;
+    open::that_detached(&root)
+        .map_err(|e| crate::Error::other(format!("Ordner ließ sich nicht öffnen: {e}")))
+}
+
 /* ---- Versionen und Java ----------------------------------------------- */
 
 #[tauri::command]

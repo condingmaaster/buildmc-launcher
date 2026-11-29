@@ -117,6 +117,17 @@ const SEC = {
   quarantine: [] as { id: string; instance_id: string; instance_name: string; filename: string; sha1: string; reason: string; moved_at: string }[],
 };
 
+const MOCK_DATA = [
+  { key: "instances", label: "Instanzen", detail: "Welten, Mods, Einstellungen deiner Java-Instanzen", bytes: 14_800_000_000, cleanable: false },
+  { key: "game", label: "Spieldateien", detail: "Versionen, Bibliotheken und Ressourcen -- werden bei Bedarf neu geladen", bytes: 3_900_000_000, cleanable: false },
+  { key: "java", label: "Java", detail: "Vom Launcher geladene Java-Laufzeiten", bytes: 820_000_000, cleanable: false },
+  { key: "snapshots", label: "Sicherungen", detail: "Automatische und eigene Sicherungen", bytes: 2_100_000_000, cleanable: false },
+  { key: "trash", label: "Papierkorb", detail: "Gelöschte Instanzen, wiederherstellbar in der Bibliothek", bytes: 640_000_000, cleanable: false },
+  { key: "cache", label: "Cache", detail: "Zwischengespeicherte Suchergebnisse und Bilder", bytes: 312_000_000, cleanable: true },
+  { key: "logs", label: "Protokolle", detail: "Protokolle des Launchers und Installer-Logs", bytes: 18_400_000, cleanable: true },
+  { key: "downloads", label: "Alte Downloads", detail: "Heruntergeladene Updates und Installer", bytes: 96_000_000, cleanable: true },
+];
+
 type MockFile = { f: string; mr?: string; lv?: "info" | "warn" | "risk"; t?: string; d?: string; at?: string };
 const SEC_FILES: MockFile[] = [
   { f: "sodium-fabric-0.6.5+mc1.21.4.jar", mr: "Sodium" },
@@ -1010,6 +1021,26 @@ const handlers: Record<string, (a: any) => unknown> = {
   }),
   apply_update: async () => { await new Promise((r) => setTimeout(r, 1500)); },
   app_version: () => "0.5.0",
+  list_installed_java: (): JavaInfo[] => [
+    { path: "/home/du/.local/share/buildmc-launcher/jdks/temurin-21/bin/java", version: "21.0.5", major: 21, vendor: "Eclipse Adoptium", arch: "x86_64", is_bundled: true },
+    { path: "/home/du/.local/share/buildmc-launcher/jdks/temurin-17/bin/java", version: "17.0.13", major: 17, vendor: "Eclipse Adoptium", arch: "x86_64", is_bundled: true },
+    { path: "/usr/lib/jvm/java-8-openjdk/bin/java", version: "1.8.0_432", major: 8, vendor: "OpenJDK", arch: "x86_64", is_bundled: false },
+  ],
+  check_java_path: ({ javaPath }: { javaPath: string }): JavaInfo => {
+    if (!/java(\.exe)?$/.test(javaPath)) throw new Error("Unter diesem Pfad liegt kein Java");
+    return { path: javaPath, version: "21.0.2", major: 21, vendor: "OpenJDK", arch: "x86_64", is_bundled: false };
+  },
+  data_overview: () => ({
+    root: "/home/du/.local/share/buildmc-launcher",
+    total: MOCK_DATA.reduce((n, p) => n + p.bytes, 0) + 4_200_000,
+    parts: MOCK_DATA.map((p) => ({ ...p })),
+  }),
+  data_clean: ({ key }: { key: string }) => {
+    const p = MOCK_DATA.find((x) => x.key === key && x.cleanable);
+    if (!p) throw new Error("Dieser Bereich lässt sich nicht leeren");
+    const freed = p.bytes; p.bytes = 0; return freed;
+  },
+  open_data_dir: () => {},
 
   get_project_page: async ({ projectId }: { projectId: string }) => {
     /* Im Browser direkt bei Modrinth nachsehen; die Zerlegung in Bloecke

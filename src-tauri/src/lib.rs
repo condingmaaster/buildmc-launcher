@@ -8,6 +8,7 @@ pub mod bedrock;
 pub mod bridge;
 pub mod commands;
 pub mod curseforge;
+pub mod datausage;
 pub mod discord;
 pub mod discover;
 pub mod download;
@@ -111,6 +112,9 @@ pub fn run() {
             commands::update_instance,
             commands::open_instance_folder,
             commands::open_external,
+            commands::data_overview,
+            commands::data_clean,
+            commands::open_data_dir,
             // Versionen und Java
             commands::get_versions,
             commands::download_version,
