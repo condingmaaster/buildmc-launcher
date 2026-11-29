@@ -1041,7 +1041,7 @@ const handlers: Record<string, (a: any) => unknown> = {
               "Forge und NeoForge starten mit dem passenden Java"],
   }),
   apply_update: async () => { await new Promise((r) => setTimeout(r, 1500)); },
-  app_version: () => "0.5.0",
+  app_version: () => "0.5.1",
   list_installed_java: (): JavaInfo[] => [
     { path: "/home/du/.local/share/buildmc-launcher/jdks/temurin-21/bin/java", version: "21.0.5", major: 21, vendor: "Eclipse Adoptium", arch: "x86_64", is_bundled: true },
     { path: "/home/du/.local/share/buildmc-launcher/jdks/temurin-17/bin/java", version: "17.0.13", major: 17, vendor: "Eclipse Adoptium", arch: "x86_64", is_bundled: true },
