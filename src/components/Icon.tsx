@@ -7,7 +7,7 @@ export type IconName =
   | "plus" | "search" | "download" | "trash" | "clone" | "folder"
   | "chip" | "warn" | "check" | "chevron" | "close" | "spark"
   | "clock" | "puzzle" | "camera" | "refresh" | "filter" | "grid" | "list" | "shield"
-  | "grass" | "bedrock" | "rust" | "hybrid" | "star" | "users" | "palette" | "info" | "disk" | "bell";
+  | "grass" | "bedrock" | "rust" | "hybrid" | "star" | "users" | "palette" | "info" | "disk" | "bell" | "home";
 
 const P: Record<IconName, string> = {
   library: "M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5V10H4zM4 14h16v4.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z",
@@ -42,6 +42,7 @@ const P: Record<IconName, string> = {
   palette: "M12 3a9 9 0 0 0 0 18c1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.2-4-7.6-9-7.6M7.5 12h.01M9.5 7.5h.01M14.5 7.5h.01M17 11h.01",
   info:    "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01",
   disk:    "M4 7.5C4 5.6 7.6 4 12 4s8 1.6 8 3.5-3.6 3.5-8 3.5-8-1.6-8-3.5M4 7.5v9c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5v-9M4 12c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5",
+  home:    "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z",
   bell:    "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
   bedrock: "M4 4h16v16H4zM8 8h2v2H8zM14 7h2v2h-2zM9 14h2v2H9zM15 15h2v2h-2z",
   hybrid: "M7 4h4v4H7zM13 4h4v4h-4zM7 10h10v10H7zM10 13h4v4h-4zM12 8v2",

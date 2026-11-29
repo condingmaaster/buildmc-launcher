@@ -115,6 +115,7 @@ pub fn run() {
             commands::data_overview,
             commands::data_clean,
             commands::open_data_dir,
+            commands::news_dashboard,
             // Versionen und Java
             commands::get_versions,
             commands::download_version,

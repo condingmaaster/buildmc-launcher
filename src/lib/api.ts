@@ -31,6 +31,16 @@ export const system = {
   autostartAvailable: () => call<boolean>("autostart_available"),
 };
 
+/* ---- Startseite -------------------------------------------------------- */
+export interface NewsItem { title: string; link: string; summary: string; published: string; source: string }
+export interface HomeInsight { kind: string; title: string; detail: string; instance_id: string | null; weight: number }
+export interface HomeDashboard { headlines: NewsItem[]; insights: HomeInsight[]; total_playtime: number; instance_count: number }
+
+export const news = {
+  /** Neuigkeiten (30 min zwischengespeichert, `force` holt neu) und Hinweise zu den eigenen Instanzen. */
+  dashboard: (force = false) => call<HomeDashboard>("news_dashboard", { force }),
+};
+
 /* ---- Datenordner ------------------------------------------------------ */
 export interface DataPart { key: string; label: string; detail: string; bytes: number; cleanable: boolean }
 export interface DataOverview { root: string; total: number; parts: DataPart[] }

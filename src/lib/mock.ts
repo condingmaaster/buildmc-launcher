@@ -1050,6 +1050,20 @@ const handlers: Record<string, (a: any) => unknown> = {
     const freed = p.bytes; p.bytes = 0; return freed;
   },
   open_data_dir: () => {},
+  news_dashboard: () => ({
+    total_playtime: 0, instance_count: INSTANCES.length,
+    insights: [
+      { kind: "security", title: "Eine auffällige Mod", detail: "In „Grade So“. Im Reiter Sicherheit ansehen, freigeben oder in die Quarantäne legen.", instance_id: INSTANCES[0]?.id ?? null, weight: 2 },
+      { kind: "crash", title: `${INSTANCES[1]?.name ?? "1.21.11"} ist abgestürzt`, detail: "Sodium und OptiFine vertragen sich nicht – eine von beiden entfernen.", instance_id: INSTANCES[1]?.id ?? null, weight: 2 },
+      { kind: "version", title: "Minecraft 26.3 ist da", detail: `Keine deiner ${INSTANCES.length} Instanzen nutzt diese Version.`, instance_id: null, weight: 1 },
+    ],
+    headlines: [
+      { source: "Minecraft.net", title: "Minecraft Live 2026: alles Wichtige", link: "https://www.minecraft.net/en-us/article/minecraft-live-2026", summary: "Neue Mobs, ein neues Biom und das Ergebnis der Mob-Abstimmung – die Ankündigungen im Überblick.", published: "Sat, 28 Nov 2026 16:00:00 GMT" },
+      { source: "Minecraft.net", title: "Snapshot 26w48a", link: "https://www.minecraft.net/en-us/article/snapshot-26w48a", summary: "Feinschliff an den Kupfer-Golems und eine Handvoll Fehlerbehebungen.", published: "Wed, 25 Nov 2026 15:00:00 GMT" },
+      { source: "Fabric", title: "Fabric für 26.3", link: "https://fabricmc.net/2026/11/20/263.html", summary: "Loader und API sind bereit für 26.3. Was sich für Moddende ändert.", published: "2026-11-20T12:00:00Z" },
+      { source: "NeoForge", title: "NeoForge 26.3 beta", link: "https://neoforged.net/news/26.3release/", summary: "Die ersten Beta-Builds für 26.3 sind da.", published: "Mon, 23 Nov 2026 10:00:00 +0000" },
+    ],
+  }),
 
   get_project_page: async ({ projectId }: { projectId: string }) => {
     /* Im Browser direkt bei Modrinth nachsehen; die Zerlegung in Bloecke

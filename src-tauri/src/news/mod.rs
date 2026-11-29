@@ -31,6 +31,7 @@ struct Source {
 const SOURCES: &[Source] = &[
     Source { name: "Minecraft.net", url: "https://www.minecraft.net/en-us/feeds/community-content/rss" },
     Source { name: "Fabric",        url: "https://fabricmc.net/feed.xml" },
+    Source { name: "NeoForge",      url: "https://neoforged.net/index.xml" },
 ];
 
 /// Wie lange ein Abruf gilt.
@@ -155,6 +156,26 @@ pub async fn insights() -> Result<Vec<Insight>> {
                 weight: 2,
             });
         }
+    }
+
+    // 3. Auffällige Mods aus der letzten Sicherheitsprüfung.
+    let risky: Vec<_> = crate::security::last_scans().into_iter().filter(|s| s.risk > 0).collect();
+    if !risky.is_empty() {
+        let files: usize = risky.iter().map(|s| s.risk).sum();
+        let one = risky.len() == 1;
+        let name = one
+            .then(|| instances.iter().find(|i| i.id == risky[0].instance_id).map(|i| i.name.clone()))
+            .flatten();
+        out.push(Insight {
+            kind: "security".into(),
+            title: if files == 1 { "Eine auffällige Mod".into() } else { format!("{files} auffällige Mods") },
+            detail: match name {
+                Some(n) => format!("In „{n}“. Im Reiter Sicherheit ansehen, freigeben oder in die Quarantäne legen."),
+                None => format!("In {} Instanzen. Im Reiter Sicherheit ansehen.", risky.len()),
+            },
+            instance_id: if one { Some(risky[0].instance_id.clone()) } else { None },
+            weight: 2,
+        });
     }
 
     // Dringendes zuerst.

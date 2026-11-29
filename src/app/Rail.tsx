@@ -3,6 +3,7 @@ import { Icon, type IconName } from "../components/Icon";
 import { Avatar } from "../components/Avatar";
 
 const JAVA_NAV: { name: View["name"]; icon: IconName; label: string }[] = [
+  { name: "home",     icon: "home",    label: "Start" },
   { name: "library",  icon: "library", label: "Bibliothek" },
   { name: "browse",   icon: "compass", label: "Entdecken" },
   { name: "assistant", icon: "spark", label: "Assistent" },
@@ -88,7 +89,7 @@ export function Rail() {
       <button
         className="rail__mark"
         onClick={() => go(editionHome(edition))}
-        aria-label="Zur Bibliothek"
+        aria-label="Zur Startseite"
       >
         <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
           <path

@@ -142,6 +142,13 @@ pub fn open_data_dir() -> Result<()> {
         .map_err(|e| crate::Error::other(format!("Ordner ließ sich nicht öffnen: {e}")))
 }
 
+/* ---- Startseite -------------------------------------------------------- */
+
+#[tauri::command]
+pub async fn news_dashboard(force: Option<bool>) -> Result<crate::news::Dashboard> {
+    crate::news::dashboard(force.unwrap_or(false)).await
+}
+
 /* ---- Versionen und Java ----------------------------------------------- */
 
 #[tauri::command]

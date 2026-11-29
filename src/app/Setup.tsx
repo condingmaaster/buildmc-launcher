@@ -10,12 +10,13 @@ import "./setup.css";
    (oder später) bewusst einschaltet. Jederzeit überspringbar. */
 
 const TOUR: { icon: IconName; title: string; text: string }[] = [
+  { icon: "home", title: "Start", text: "Das zuletzt gespielte mit einem Klick fortsetzen, Hinweise zu deinen Instanzen und Neuigkeiten von Minecraft, Fabric und NeoForge." },
   { icon: "library", title: "Bibliothek", text: "Deine Instanzen. Starten, Mods verwalten, Sicherungen — alles an einem Ort." },
   { icon: "compass", title: "Entdecken", text: "Mods, Shader und Modpacks suchen und mit einem Klick in eine Instanz legen." },
   { icon: "spark", title: "Assistent", text: "Beschreib in eigenen Worten, was du spielen willst — er stellt dir eine passende Instanz zusammen." },
   { icon: "server", title: "Server", text: "Deine Server mit Live-Status, passender Instanz und wer von deinen Mitspielern gerade online ist." },
-  { icon: "shield", title: "Sicherheit", text: "Prüft Mods auf Auffälligkeiten, bevor sie ins Spiel kommen." },
-  { icon: "gear", title: "Einstellungen", text: "Konten, Arbeitsspeicher, Java, Aussehen und Benachrichtigungen." },
+  { icon: "shield", title: "Sicherheit", text: "Prüft jede Mod auf Herkunft und Schadcode, mit Quarantäne für Verdächtiges." },
+  { icon: "gear", title: "Einstellungen", text: "Konten, Arbeitsspeicher, Java, Aussehen, Speicherplatz – mit Suche über alles." },
 ];
 
 const STEPS = ["Willkommen", "Rundgang", "Spielerprofil", "Fertig"] as const;

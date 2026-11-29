@@ -17,6 +17,7 @@ import type {
 export type Edition = "java" | "bedrock" | "rust" | "bhh";
 
 export type View =
+  | { name: "home" }
   | { name: "library" }
   | { name: "instance"; id: string }
   | { name: "browse"; target?: string; query?: string }
@@ -364,7 +365,7 @@ export function applyTheme(c: Config | null) {
     nach jedem Aufruf von `applyTheme` erneut. */
 /** Startseite einer Spielart. */
 export function editionHome(e: Edition): View {
-  return e === "bedrock" ? { name: "bedrock" } : e === "rust" ? { name: "rust" } : e === "bhh" ? { name: "bhh" } : { name: "library" };
+  return e === "bedrock" ? { name: "bedrock" } : e === "rust" ? { name: "rust" } : e === "bhh" ? { name: "bhh" } : { name: "home" };
 }
 
 export function applyEditionAccent(c: Config, edition: Edition) {
