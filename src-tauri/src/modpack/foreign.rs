@@ -832,9 +832,54 @@ pub fn import(dir: &Path, hints: &ImportHints) -> Result<crate::instance::Instan
             }
             return Err(e);
         }
+        if !to.join("options.txt").exists() {
+            if let Some(src) = shared_settings(dir) {
+                copy_settings(&src, &to);
+            }
+        }
     }
 
     Ok(instance)
+}
+
+/// Einstellungen, Schnellleiste und Serverliste des Spiels -- auch dann
+/// mitgenommen, wenn der Launcher sie per Verknüpfung von woanders holt.
+const SETTINGS: [&str; 6] = [
+    "options.txt", "optionsof.txt", "optionsshaders.txt", "options.amecsapi.txt", "servers.dat", "hotbar.nbt",
+];
+
+/// Ist eine Verknüpfung eine Einstellungsdatei, die auf eine gleichnamige
+/// Datei zeigt? Nur dann wird ihr auch nach aussen gefolgt; ein Link
+/// `options.txt -> ~/.ssh/id_rsa` bleibt so zurück.
+fn settings_link(path: &Path, name: &str) -> bool {
+    SETTINGS.contains(&name)
+        && std::fs::canonicalize(path).is_ok_and(|t| t.is_file() && t.file_name().is_some_and(|n| n == name))
+}
+
+/// Manche Launcher (Feather und sein Nachfolger Dawn) legen nur Mods und
+/// Welten ins Profil, die Einstellungen aber in einen gemeinsamen Ordner.
+/// Gesucht wird in den Ordnern über der Instanz und zuletzt in `.minecraft`.
+fn shared_settings(dir: &Path) -> Option<PathBuf> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let data = dirs::data_dir().unwrap_or_else(|| home.join(".local/share"));
+    let mut places = Vec::new();
+    for up in dir.ancestors().skip(1).take(3) {
+        if up == home || up.parent().is_none() {
+            break;
+        }
+        places.extend([up.to_path_buf(), up.join(".minecraft"), up.join("minecraft")]);
+    }
+    places.extend([data.join(".minecraft"), home.join(".minecraft"), data.join("minecraft")]);
+    places.into_iter().find(|p| p.join("options.txt").is_file() && !is_ours(p))
+}
+
+fn copy_settings(from: &Path, to: &Path) {
+    for name in SETTINGS {
+        let (src, dst) = (from.join(name), to.join(name));
+        if src.is_file() && !dst.exists() {
+            let _ = std::fs::copy(&src, &dst);
+        }
+    }
 }
 
 /// Wohin verknüpfte Dateien zeigen dürfen, damit sie mitkommen: in die
@@ -892,6 +937,7 @@ fn copy_selected(from: &Path, to: &Path, top: bool, allowed: &Path) -> Result<()
             copy_selected(&entry.path(), &target, false, allowed)?;
         } else if is_link
             && !std::fs::canonicalize(entry.path()).is_ok_and(|t| t.starts_with(allowed))
+            && !(top && settings_link(&entry.path(), &name_str))
         {
             continue;
         } else if name_str.ends_with(".jar") && crate::mods::jar::launcher_client(&entry.path()).is_some() {
@@ -1177,5 +1223,38 @@ mod tests {
         for e in std::fs::read_dir(&game).unwrap() {
             println!("  {}", e.unwrap().file_name().to_string_lossy());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verknuepfte_einstellungen_kommen_mit() {
+        let base = tmp("optlink");
+        std::fs::create_dir_all(base.join("geteilt")).unwrap();
+        std::fs::write(base.join("geteilt/options.txt"), "fov:0.5").unwrap();
+        std::fs::write(base.join("geheim.txt"), "x").unwrap();
+        let von = base.join("profil");
+        std::fs::create_dir_all(&von).unwrap();
+        std::os::unix::fs::symlink(base.join("geteilt/options.txt"), von.join("options.txt")).unwrap();
+        std::os::unix::fs::symlink(base.join("geheim.txt"), von.join("servers.dat")).unwrap();
+        copy_selected(&von, &base.join("nach"), true, &von).unwrap();
+        assert_eq!(std::fs::read_to_string(base.join("nach/options.txt")).unwrap(), "fov:0.5");
+        assert!(!base.join("nach/servers.dat").exists(), "Link auf eine andere Datei bleibt zurück");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn gemeinsame_einstellungen_ueber_dem_profil() {
+        let base = tmp("shared");
+        std::fs::create_dir_all(base.join("Dawn/profiles/PvP/mods")).unwrap();
+        std::fs::create_dir_all(base.join("Dawn/minecraft")).unwrap();
+        std::fs::write(base.join("Dawn/minecraft/options.txt"), "gamma:1").unwrap();
+        let found = shared_settings(&base.join("Dawn/profiles/PvP")).unwrap();
+        assert_eq!(found, base.join("Dawn/minecraft"));
+        copy_settings(&found, &base.join("nach"));
+        assert!(!base.join("nach/options.txt").exists(), "Ziel fehlt -> nichts erzwingen");
+        std::fs::create_dir_all(base.join("nach")).unwrap();
+        copy_settings(&found, &base.join("nach"));
+        assert_eq!(std::fs::read_to_string(base.join("nach/options.txt")).unwrap(), "gamma:1");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
