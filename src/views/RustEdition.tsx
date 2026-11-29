@@ -345,7 +345,7 @@ export function RustEdition({ variant }: { variant: RustVariant }) {
 
         <p className="bed__note rust__legal">
           {variant === "bhh" ? "BuildMC Horizon Hybrid ist ein Fork von " : "Auf Basis von "}
-          <a href="#" onClick={(e) => { e.preventDefault(); void api.system.openExternal("https://github.com/horizon-rust/horizon"); }}>Horizon</a>{" "}
+          <a href="#" onClick={(e) => { e.preventDefault(); void api.system.openExternal("https://playhorizon.dev"); }}>Horizon</a>{" "}
           (MIT, © 2026 Ludovic Marie and the Horizon contributors). Inoffiziell -- nicht von Mojang oder Microsoft
           {variant === "bhh" ? ", nicht von den Horizon- oder Fabric-Entwicklern" : ""}.
           Enthält keine Minecraft-Dateien: die Spieldaten entstehen aus deiner eigenen, gekauften Kopie.
