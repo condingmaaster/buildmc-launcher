@@ -3,7 +3,7 @@ import * as api from "../lib/api";
 import { useApp } from "../lib/store";
 import { Icon, type IconName } from "../components/Icon";
 import { Badge, Button } from "../components/ui";
-import { ago, num, playtime } from "../lib/format";
+import { LOADER_LABEL, ago, num, playtime } from "../lib/format";
 import type { Instance } from "../lib/types";
 import { HomeUpdates } from "./HomeUpdates";
 import "./home.css";
@@ -25,8 +25,6 @@ function writeDismissed(v: string[]) {
 const INSIGHT_ICON: Record<string, IconName> = {
   crash: "warn", security: "shield", version: "spark", mod_update: "refresh", loader: "puzzle",
 };
-
-const LOADER: Record<string, string> = { vanilla: "Vanilla", fabric: "Fabric", quilt: "Quilt", forge: "Forge", neoforge: "NeoForge" };
 
 function greeting() {
   const h = new Date().getHours();
@@ -229,7 +227,7 @@ function HeroCard({ inst, running, busy, onPlay, onStop, onOpen }: {
       <h2 className="u-truncate">{inst.name}</h2>
       <p className="home__hero-meta">
         <span>Minecraft {inst.mc_version}</span>
-        <span>{LOADER[inst.loader] ?? inst.loader}</span>
+        <span>{LOADER_LABEL[inst.loader] ?? inst.loader}</span>
         {inst.mods.length > 0 && <span>{inst.mods.length} Mods</span>}
         {inst.last_played && <span>zuletzt {ago(inst.last_played)}</span>}
         {(inst.play_seconds ?? 0) > 0 && <span>{playtime(inst.play_seconds ?? 0)} gespielt</span>}

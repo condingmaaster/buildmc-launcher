@@ -145,7 +145,7 @@ export function Browse({ target: start, query: startQuery }: { target?: string; 
         : versions.find((v) => v.release_type === "release") ?? versions[0];
       if (!best) {
         notify({ kind: "warn", title: `${r.title}: keine passende Version`,
-                 detail: `Für ${inst.mc_version}${r.project_type === "shader" ? "" : ` · ${inst.loader}`} gibt es keine Datei. Wähle eine andere Instanz als Ziel.` });
+                 detail: `Für ${inst.mc_version}${r.project_type === "shader" ? "" : ` · ${LOADER_LABEL[inst.loader] ?? inst.loader}`} gibt es keine Datei. Wähle eine andere Instanz als Ziel.` });
         return;
       }
 
@@ -385,7 +385,7 @@ export function Browse({ target: start, query: startQuery }: { target?: string; 
           <span className="browse__scope">
             {type === "shader" ? "Shaderpakete für " : "gefiltert auf "}
             <strong>{inst.mc_version}</strong>
-            {type === "shader" ? " · benötigt Iris oder OptiFine" : <> · <strong>{inst.loader}</strong></>}
+            {type === "shader" ? " · benötigt Iris oder OptiFine" : <> · <strong>{LOADER_LABEL[inst.loader] ?? inst.loader}</strong></>}
           </span>
         )}
       </div>
@@ -575,7 +575,7 @@ function Details({ item, onClose, instances, target, installing, onInstall, onTr
               <span>Ziel</span>
               <select className="input" value={ziel} onChange={(e) => setZiel(e.target.value)}>
                 {instances.map((i) => (
-                  <option key={i.id} value={i.id}>{i.name} · {i.mc_version} · {i.loader}</option>
+                  <option key={i.id} value={i.id}>{i.name} · {i.mc_version} · {LOADER_LABEL[i.loader] ?? i.loader}</option>
                 ))}
               </select>
             </label>
