@@ -7,7 +7,7 @@
 //! gehoert -- dieselbe Besitzer-Pruefung wie Horizons eigener Launcher.
 
 use std::io::{BufRead, BufReader};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -84,7 +84,7 @@ pub fn check(v: Variant) -> Result<bool> {
     if !out.exists() {
         return Ok(false);
     }
-    let status = Command::new(bin)
+    let status = crate::proc::hidden(bin)
         .current_dir(&src)
         .arg("--root").arg(&src)
         .arg("--check").arg("--output").arg(&out)
@@ -204,7 +204,7 @@ async fn prepare_inner(v: Variant, sink: &Arc<dyn Sink>) -> Result<()> {
 
     let sink2 = sink.clone();
     tokio::task::spawn_blocking(move || -> Result<()> {
-        let mut child = Command::new(&bin)
+        let mut child = crate::proc::hidden(&bin)
             .current_dir(&src)
             .args(&args)
             .stdout(Stdio::piped())

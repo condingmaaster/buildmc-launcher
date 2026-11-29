@@ -44,7 +44,7 @@ pub fn source_revision(v: Variant, src: &Path) -> String {
             .and_then(|t| t.lines().find(|l| l.contains("Übernommener Stand")).map(|l| {
                 l.split('`').nth(1).unwrap_or("").split_whitespace().next().unwrap_or("").to_string()
             })),
-        Variant::Bhh => Command::new("git").current_dir(src).args(["rev-parse", "HEAD"]).output().ok()
+        Variant::Bhh => crate::proc::hidden("git").current_dir(src).args(["rev-parse", "HEAD"]).output().ok()
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()),
     };
@@ -166,7 +166,7 @@ pub struct RustStatus {
 }
 
 pub fn cargo_found() -> bool {
-    Command::new("cargo").arg("--version").stdout(Stdio::null()).stderr(Stdio::null())
+    crate::proc::hidden("cargo").arg("--version").stdout(Stdio::null()).stderr(Stdio::null())
         .status().map(|s| s.success()).unwrap_or(false)
 }
 
@@ -192,7 +192,7 @@ pub fn launch_api(v: Variant) -> Option<serde_json::Value> {
         return None;
     }
     // BHH ohne Mods startet keine JVM: fuer --launch-api reicht ein leerer Mod-Ordner.
-    let out = Command::new(bin).arg("--launch-api").env("BHH_MODS_DIR", "/nonexistent")
+    let out = crate::proc::hidden(bin).arg("--launch-api").env("BHH_MODS_DIR", "/nonexistent")
         .stderr(Stdio::null()).output().ok()?;
     if !out.status.success() {
         return None;
@@ -308,7 +308,7 @@ pub fn build(v: Variant, zeile: impl Fn(&str, f32)) -> Result<()> {
     zeile(&format!("Baue {} ({}) -- beim ersten Mal 20 bis 40 Minuten", v.label(), &source_revision(v, &src)[..7.min(source_revision(v, &src).len())]), 0.0);
 
     // Ohne libudev (Linux) kein Controller-Support: dann ohne das Feature bauen statt abbrechen.
-    let controller = !cfg!(target_os = "linux") || Command::new("pkg-config").args(["--exists", "libudev"])
+    let controller = !cfg!(target_os = "linux") || crate::proc::hidden("pkg-config").args(["--exists", "libudev"])
         .status().map(|s| s.success()).unwrap_or(false);
     if !controller {
         zeile("Hinweis: libudev-dev fehlt -- ohne Controller-Unterstützung gebaut (sudo apt install libudev-dev, dann neu bauen)", 0.0);
@@ -322,7 +322,7 @@ pub fn build(v: Variant, zeile: impl Fn(&str, f32)) -> Result<()> {
     }
 
     for paket in ["horizon-prepare", v.client()] {
-        let mut cmd = Command::new("cargo");
+        let mut cmd = crate::proc::hidden("cargo");
         cmd.current_dir(&src)
             .args(["build", "--release", "--message-format", "short", "-p", paket])
             .env("CARGO_TARGET_DIR", &target)

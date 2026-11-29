@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Serialize;
@@ -84,7 +84,7 @@ pub async fn start(v: Variant, instance_id: &str, events: Arc<dyn RustEvents>) -
     paths::ensure_dir(&game)?;
     paths::ensure_dir(&home)?;
 
-    let mut cmd = Command::new(&bin);
+    let mut cmd = crate::proc::hidden(&bin);
     cmd.current_dir(&game)
         .arg("--resources").arg(v.prepared_dir()?)
         .arg("--game-dir").arg(&game)

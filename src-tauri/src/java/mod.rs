@@ -7,7 +7,6 @@
 pub mod install;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +38,7 @@ pub fn probe(java_path: &Path) -> Result<JavaInfo> {
         return Err(Error::not_found(format!("{} existiert nicht", java_path.display())));
     }
 
-    let out = Command::new(java_path)
+    let out = crate::proc::hidden(java_path)
         .args(["-XshowSettings:properties", "-version"])
         .output()
         .map_err(|e| Error::other(format!("{} nicht ausführbar: {e}", java_path.display())))?;

@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
@@ -167,7 +167,7 @@ pub fn spawn(
     // oder scheitert.
     let _guard = StartingGuard(instance_id);
 
-    let mut child = Command::new(java)
+    let mut child = crate::proc::hidden(java)
         .args(arguments)
         .current_dir(working_dir)
         .stdout(Stdio::piped())

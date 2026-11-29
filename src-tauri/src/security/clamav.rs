@@ -32,7 +32,6 @@
 //! kein Urteil ueber die Datei.
 
 use std::path::Path;
-use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Outcome {
@@ -52,7 +51,7 @@ fn deute_exitcode(code: Option<i32>) -> Outcome {
 }
 
 fn programm_da(name: &str) -> bool {
-    Command::new(name).arg("--version").output().map(|o| o.status.success()).unwrap_or(false)
+    crate::proc::hidden(name).arg("--version").output().map(|o| o.status.success()).unwrap_or(false)
 }
 
 /// Ist mindestens eines der beiden Programme auf diesem Rechner installiert?
@@ -61,7 +60,7 @@ pub fn verfuegbar() -> bool {
 }
 
 fn scan_mit(bin: &str, path: &Path) -> Option<Outcome> {
-    let mut cmd = Command::new(bin);
+    let mut cmd = crate::proc::hidden(bin);
     cmd.arg("--no-summary");
     // "--infected" (nur auffaellige Zeilen ausgeben) kennt nur clamscan --
     // clamdscan lehnt unbekannte Optionen ab.

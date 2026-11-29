@@ -27,6 +27,7 @@ pub mod optimize;
 pub mod packs;
 pub mod profile;
 pub mod paths;
+pub mod proc;
 pub mod rust_edition;
 pub mod security;
 pub mod serde_util;
