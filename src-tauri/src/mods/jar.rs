@@ -248,6 +248,33 @@ fn minecraft_range(raw: &str) -> Vec<String> {
     out
 }
 
+/// Die eigene Client-Mod eines anderen Launchers (Dawn, Feather, Lunar).
+///
+/// Sie laeuft nur dort: Dawn etwa bringt Teile seines Codes nicht in der
+/// Datei mit, sondern legt sie beim Start dazu (`feather.lib.sentry…`).
+/// Bei uns stuerzt das Spiel mit ihr schon vor dem Hauptmenue ab.
+pub fn launcher_client(path: &Path) -> Option<&'static str> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut zip = zip::ZipArchive::new(file).ok()?;
+    const PACKAGES: [(&str, &str); 2] = [
+        ("net/digitalingot/feather/", "Dawn/Feather"),
+        ("com/moonsworth/lunar/", "Lunar Client"),
+    ];
+    if let Some(found) = zip
+        .file_names()
+        .find_map(|n| PACKAGES.iter().find(|(p, _)| n.starts_with(p)).map(|(_, l)| *l))
+    {
+        return Some(found);
+    }
+    let mut raw = String::new();
+    zip.by_name("fabric.mod.json").ok()?.read_to_string(&mut raw).ok()?;
+    let parsed: FabricModJson = serde_json::from_str(&raw).ok()?;
+    match parsed.id.as_str() {
+        "dawn" | "feather" => Some("Dawn/Feather"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,5 +341,27 @@ mod tests {
             modId = "minecraft"
         "#;
         assert_eq!(minecraft_range(raw), vec!["[1.20.1,1.21)".to_string()]);
+    }
+
+    #[test]
+    fn dawn_client_mod_wird_erkannt() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("buildmc-dawn-jar-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |name: &str, entry: &str, body: &str| {
+            let p = dir.join(name);
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+            z.start_file(entry, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(body.as_bytes()).unwrap();
+            z.finish().unwrap();
+            p
+        };
+        let dawn = make("dawn.jar", "net/digitalingot/feather/external/VulkanModMacGuard.class", "");
+        let by_id = make("d2.jar", "fabric.mod.json", r#"{"id":"dawn"}"#);
+        let sodium = make("sodium.jar", "fabric.mod.json", r#"{"id":"sodium"}"#);
+        assert_eq!(launcher_client(&dawn), Some("Dawn/Feather"));
+        assert_eq!(launcher_client(&by_id), Some("Dawn/Feather"));
+        assert_eq!(launcher_client(&sodium), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

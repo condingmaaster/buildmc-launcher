@@ -894,6 +894,9 @@ fn copy_selected(from: &Path, to: &Path, top: bool, allowed: &Path) -> Result<()
             && !std::fs::canonicalize(entry.path()).is_ok_and(|t| t.starts_with(allowed))
         {
             continue;
+        } else if name_str.ends_with(".jar") && crate::mods::jar::launcher_client(&entry.path()).is_some() {
+            // Die Client-Mod des alten Launchers laeuft nur dort.
+            continue;
         } else if let Err(e) = std::fs::copy(entry.path(), &target) {
             // Ein Link ins Leere (die Modrinth-App verlinkt etwa die
             // Schnellleiste) ist kein Grund, den ganzen Import abzubrechen.

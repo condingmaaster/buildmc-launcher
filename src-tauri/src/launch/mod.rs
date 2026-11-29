@@ -378,6 +378,14 @@ pub async fn start(
     let instance = crate::instance::load(instance_id)?;
     let config = crate::store::load_config();
 
+    for (file, client) in crate::mods::park_launcher_clients(instance_id) {
+        process::note(
+            instance_id,
+            &format!("{file} abgeschaltet: die Client-Mod von {client} läuft nur in deren Launcher"),
+            &events,
+        );
+    }
+
     // 1. Konto
     let accounts = crate::store::load_accounts();
     let picked = accounts

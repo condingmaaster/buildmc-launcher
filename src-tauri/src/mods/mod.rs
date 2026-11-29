@@ -361,6 +361,29 @@ pub fn remove(instance_id: &str, filename: &str) -> Result<()> {
 }
 
 /// Schaltet eine Mod an oder aus, indem die Datei umbenannt wird.
+/// Schaltet Client-Mods anderer Launcher ab (siehe `jar::launcher_client`).
+///
+/// Sie kamen frueher beim Import mit oder werden von Hand hineinkopiert und
+/// lassen das Spiel beim Start abstuerzen. Abgeschaltet statt geloescht:
+/// die Datei bleibt, wer sie zurueckholen will, kann das.
+pub fn park_launcher_clients(instance_id: &str) -> Vec<(String, &'static str)> {
+    let Ok(dir) = mods_dir(instance_id) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut out = Vec::new();
+    for entry in entries.filter_map(|e| e.ok()) {
+        let filename = entry.file_name().to_string_lossy().into_owned();
+        if !filename.ends_with(".jar") {
+            continue;
+        }
+        if let Some(client) = jar::launcher_client(&entry.path()) {
+            if toggle(instance_id, &filename).is_ok() {
+                out.push((filename, client));
+            }
+        }
+    }
+    out
+}
+
 pub fn toggle(instance_id: &str, filename: &str) -> Result<String> {
     let dir = mods_dir(instance_id)?;
     let from = paths::safe_join(&dir, filename)?;
