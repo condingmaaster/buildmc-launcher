@@ -10,7 +10,8 @@
   display: flex; align-items: stretch; gap: var(--s-5);
   flex: 1; min-height: 0;
 }
-.asst { flex: 1; min-height: 0; padding: var(--s-6); max-width: 900px; overflow-y: auto; }
+/* Lesetext bleibt schmal, steht aber mittig; das Polster statt max-width hält die Scrollleiste am rechten Rand. */
+.asst { flex: 1; min-height: 0; padding: var(--s-6) max(var(--s-6), calc((100% - 1000px) / 2)); overflow-y: auto; }
 
 @media (max-width: 1100px) {
   /* Zu schmal fuer zwei Spalten -- die Spur faellt darunter, nicht weg. */

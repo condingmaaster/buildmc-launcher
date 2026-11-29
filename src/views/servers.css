@@ -1,6 +1,6 @@
 @import "./shared.css";
 
-.srv { flex: 1; padding: var(--s-5) var(--s-6) var(--s-8); max-width: 1100px; }
+.srv { flex: 1; padding: var(--s-5) var(--s-6) var(--s-8); }
 
 .srv__add {
   display: grid;

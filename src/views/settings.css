@@ -149,7 +149,8 @@
 .cfg__nav-foot { margin: auto 0 0; padding: var(--s-3); font-size: var(--t-2xs); color: var(--ink-faint); }
 
 .cfg__main { padding: var(--s-5) var(--s-6) var(--s-8); display: flex; flex-direction: column; gap: var(--s-5); }
-.cfg__main > * { max-width: 760px; width: 100%; }
+.cfg__main { align-items: center; }
+.cfg__main > * { max-width: 900px; width: 100%; }
 .cfg__head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
 .cfg__head h2 { margin: 0; font-size: var(--t-lg, 20px); font-weight: 700; }
 .cfg__head p { flex-basis: 100%; margin: 0; font-size: var(--t-sm); color: var(--ink-muted); }

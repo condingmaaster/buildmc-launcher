@@ -1,6 +1,6 @@
 @import "./shared.css";
 
-.home { flex: 1; padding: var(--s-5) var(--s-6) var(--s-8); display: flex; flex-direction: column; gap: var(--s-6); max-width: 1180px; }
+.home { flex: 1; padding: var(--s-5) var(--s-6) var(--s-8); display: flex; flex-direction: column; gap: var(--s-6); }
 
 .home__top { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: var(--s-4); }
 
