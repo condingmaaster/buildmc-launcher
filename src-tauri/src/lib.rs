@@ -211,6 +211,7 @@ pub fn run() {
             commands::storage_usage,
             commands::clean_storage,
             commands::list_screenshots,
+            commands::list_all_screenshots,
             commands::screenshot_preview,
             commands::delete_screenshot,
             // Laufzeit

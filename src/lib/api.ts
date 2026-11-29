@@ -176,6 +176,7 @@ export const storage = {
 
 export const screenshots = {
   list:    (instanceId: string) => call<Screenshot[]>("list_screenshots", { instanceId }),
+  all:     () => call<(Screenshot & { instance_id: string })[]>("list_all_screenshots"),
   preview: (instanceId: string, file: string) => call<string>("screenshot_preview", { instanceId, file }),
   remove:  (instanceId: string, file: string) => call<void>("delete_screenshot", { instanceId, file }),
 };

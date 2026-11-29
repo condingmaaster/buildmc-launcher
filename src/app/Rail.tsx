@@ -6,6 +6,7 @@ const JAVA_NAV: { name: View["name"]; icon: IconName; label: string }[] = [
   { name: "home",     icon: "home",    label: "Start" },
   { name: "library",  icon: "library", label: "Bibliothek" },
   { name: "browse",   icon: "compass", label: "Entdecken" },
+  { name: "gallery",  icon: "camera",  label: "Galerie" },
   { name: "assistant", icon: "spark", label: "Assistent" },
   { name: "servers",  icon: "server",  label: "Server" },
   { name: "security", icon: "shield",  label: "Sicherheit" },

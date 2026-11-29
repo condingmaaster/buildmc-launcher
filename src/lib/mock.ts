@@ -1347,6 +1347,10 @@ const handlers: Record<string, (a: any) => unknown> = {
     return freed;
   },
   list_screenshots: (): Screenshot[] => SHOTS.map((x) => ({ ...x })),
+  list_all_screenshots: () => [
+    ...SHOTS.map((x) => ({ ...x, instance_id: "0c205d46" })),
+    ...MORE_SHOTS.map((x) => ({ ...x })),
+  ].sort((a, b) => b.modified - a.modified),
   screenshot_preview: ({ file }: { file: string }): string => {
     const hue = (file.length * 47) % 360;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="hsl(${hue},45%,38%)"/><rect y="120" width="320" height="60" fill="hsl(${hue},40%,24%)"/></svg>`;
@@ -1355,6 +1359,8 @@ const handlers: Record<string, (a: any) => unknown> = {
   delete_screenshot: ({ file }: { file: string }) => {
     const i = SHOTS.findIndex((x) => x.file === file);
     if (i >= 0) SHOTS.splice(i, 1);
+    const j = MORE_SHOTS.findIndex((x) => x.file === file);
+    if (j >= 0) MORE_SHOTS.splice(j, 1);
   },
   detect_foreign_launchers: () => [
     { launcher: "Prism Launcher", path: "~/.local/share/PrismLauncher", count: 4 },
@@ -1419,6 +1425,15 @@ const SHOTS: Screenshot[] = [
   { file: "2026-11-27_20.14.03.png", size_bytes: 2_400_000, modified: 1_795_900_000 },
   { file: "2026-11-26_19.02.51.png", size_bytes: 2_100_000, modified: 1_795_800_000 },
   { file: "2026-11-20_21.40.12.png", size_bytes: 2_600_000, modified: 1_795_200_000 },
+];
+const MORE_SHOTS: (Screenshot & { instance_id: string })[] = [
+  { instance_id: "156caedd", file: "2026-11-25_18.30.10.png", size_bytes: 2_300_000, modified: 1_795_700_000 },
+  { instance_id: "156caedd", file: "2026-11-25_18.31.44.png", size_bytes: 2_250_000, modified: 1_795_700_090 },
+  { instance_id: "24de3c6e", file: "2026-11-12_22.05.03.png", size_bytes: 3_100_000, modified: 1_794_500_000 },
+  { instance_id: "24de3c6e", file: "2026-10-30_16.44.20.png", size_bytes: 2_900_000, modified: 1_793_400_000 },
+  { instance_id: "24de3c6e", file: "2026-10-30_16.47.02.png", size_bytes: 2_950_000, modified: 1_793_400_160 },
+  { instance_id: "3de6c8fa", file: "2026-10-02_12.00.00.png", size_bytes: 1_800_000, modified: 1_791_000_000 },
+  { instance_id: "156caedd", file: "2026-09-14_20.20.20.png", size_bytes: 2_000_000, modified: 1_789_400_000 },
 ];
 const WORLD_BACKUPS: WorldBackup[] = [
   { file: "Neue_Welt-1789500000.zip", world: "Neue_Welt", size_bytes: 180_000_000, created: 1_789_500_000 },

@@ -5,6 +5,7 @@ import { Toasts } from "./Toasts";
 import { DownloadBar } from "./DownloadBar";
 import { UpdateNotice } from "./UpdateNotice";
 import { WatchCheck } from "./WatchCheck";
+import { Gallery } from "../views/Gallery";
 import { Home } from "../views/Home";
 import { Library } from "../views/Library";
 import { InstanceDetail } from "../views/InstanceDetail";
@@ -34,6 +35,7 @@ export function App() {
       <Rail />
       <main className="shell__main" key={edition + view.name + ("id" in view ? view.id : "")}>
         {view.name === "home"     && <Home />}
+        {view.name === "gallery"  && <Gallery />}
         {view.name === "library"  && <Library />}
         {view.name === "instance" && <InstanceDetail id={view.id} />}
         {view.name === "browse"   && <Browse target={view.target} query={view.query} />}

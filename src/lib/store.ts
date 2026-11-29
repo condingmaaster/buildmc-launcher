@@ -25,6 +25,7 @@ export type View =
   | { name: "servers" }
   | { name: "settings" }
   | { name: "security" }
+  | { name: "gallery" }
   | { name: "bedrock" }
   | { name: "rust" }
   | { name: "bhh" };

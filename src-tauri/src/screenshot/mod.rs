@@ -62,6 +62,26 @@ pub fn list(instance_id: &str) -> Result<Vec<Screenshot>> {
     Ok(out)
 }
 
+/// Ein Screenshot samt Instanz, für die Galerie über alle Instanzen.
+#[derive(Debug, Clone, Serialize)]
+pub struct Shot {
+    pub instance_id: String,
+    #[serde(flatten)]
+    pub shot: Screenshot,
+}
+
+/// Alle Screenshots aller Java-Instanzen, neueste zuerst.
+pub fn list_all() -> Result<Vec<Shot>> {
+    let mut out: Vec<Shot> = Vec::new();
+    for inst in crate::instance::list()? {
+        for shot in list(&inst.id).unwrap_or_default() {
+            out.push(Shot { instance_id: inst.id.clone(), shot });
+        }
+    }
+    out.sort_by(|a, b| b.shot.modified.cmp(&a.shot.modified).then_with(|| b.shot.file.cmp(&a.shot.file)));
+    Ok(out)
+}
+
 fn file_path(instance_id: &str, file: &str) -> Result<std::path::PathBuf> {
     if mime(file).is_none() {
         return Err(Error::other("Das ist kein Bild"));

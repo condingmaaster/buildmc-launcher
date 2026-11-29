@@ -1160,6 +1160,11 @@ pub async fn list_screenshots(instance_id: String) -> Result<Vec<crate::screensh
 }
 
 #[tauri::command]
+pub async fn list_all_screenshots() -> Result<Vec<crate::screenshot::Shot>> {
+    blocking(crate::screenshot::list_all).await
+}
+
+#[tauri::command]
 pub async fn screenshot_preview(instance_id: String, file: String) -> Result<String> {
     blocking(move || crate::screenshot::preview(&instance_id, &file)).await
 }

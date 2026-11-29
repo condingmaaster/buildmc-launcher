@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import * as api from "../lib/api";
 import { watchLog } from "../lib/liveLog";
 import { useApp } from "../lib/store";
@@ -1481,7 +1482,7 @@ function Screenshots({ id, notify }: { id: string; notify: (t: any) => void }) {
         <Button onClick={() => setShown((n) => n + SHOT_PAGE)}>Mehr laden ({list.length - shown} weitere)</Button>
       )}
 
-      {open && (
+      {open && createPortal(
         <div className="shotview" role="dialog" aria-label="Screenshot" onClick={() => setOpen(null)}>
           <div className="shotview__box" onClick={(e) => e.stopPropagation()}>
             {openSrc ? <img src={openSrc} alt={open.file} /> : <p className="mod__file">Lädt …</p>}
@@ -1495,7 +1496,8 @@ function Screenshots({ id, notify }: { id: string; notify: (t: any) => void }) {
               <Button size="sm" onClick={() => setOpen(null)}>Schließen</Button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </section>
   );
