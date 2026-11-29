@@ -263,6 +263,7 @@
 }
 
 .switch.is-on .switch__knob { translate: 17px 0; background: #fff; }
+.switch:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* ---- Spielerkopf und Projektsymbol ----------------------------------- */
 

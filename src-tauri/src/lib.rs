@@ -328,6 +328,11 @@ pub fn run() {
             commands::bhh_add_mod,
             commands::bhh_pick_mods,
             commands::bhh_remove_mod,
+            commands::horizon_list_mods,
+            commands::horizon_set_mod,
+            commands::horizon_pick_mods,
+            commands::horizon_remove_mod,
+            commands::horizon_open_mods_dir,
             commands::bhh_open_mods_dir,
         ])
         .run(tauri::generate_context!())

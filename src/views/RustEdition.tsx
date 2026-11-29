@@ -15,10 +15,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../lib/api";
+import type { HorizonMod } from "../lib/api";
 import { useApp } from "../lib/store";
 import { Icon } from "../components/Icon";
-import { Badge, Button, Empty } from "../components/ui";
-import { ago, playtime } from "../lib/format";
+import { Badge, Button, Empty, Switch } from "../components/ui";
+import { ago, bytes, playtime } from "../lib/format";
 import type { FabricMod, Progress, RustInstance, RustStatus, RustVariant } from "../lib/types";
 import { DeviceCode, type DeviceLogin } from "./Settings";
 import "./bedrock.css";
@@ -314,11 +315,10 @@ export function RustEdition({ variant }: { variant: RustVariant }) {
                         </span>
                       </div>
                       {isRunning && <Badge tone="ok"><span className="live" />Läuft</Badge>}
-                      {variant === "bhh" && (
-                        <Button tone="ghost" icon="puzzle" onClick={() => setOpen(open === inst.id ? null : inst.id)}>
-                          Fabric-Mods
-                        </Button>
-                      )}
+                      <Button tone="ghost" icon="puzzle" onClick={() => setOpen(open === inst.id ? null : inst.id)}
+                              aria-expanded={open === inst.id}>
+                        {variant === "bhh" ? "Fabric-Mods" : "Mods"}
+                      </Button>
                       {!isRunning && (
                         <Button tone="ghost" icon="trash" onClick={() => void remove(inst.id, inst.name)}
                                 aria-label={`${inst.name} löschen`} />
@@ -332,6 +332,9 @@ export function RustEdition({ variant }: { variant: RustVariant }) {
                     </div>
                     {variant === "bhh" && open === inst.id && (
                       <FabricPanel instance={inst} onChanged={() => void loadInstances()} />
+                    )}
+                    {variant === "horizon" && open === inst.id && (
+                      <HorizonModsPanel instance={inst} running={isRunning} />
                     )}
                   </li>
                 );
@@ -446,6 +449,112 @@ function FabricPanel({ instance, onChanged }: { instance: RustInstance; onChange
                     <summary>Fehlende Klassen ({m.missing_classes.length})</summary>
                     <pre>{m.missing_classes.map((c) => c.replaceAll("/", ".")).join("\n")}</pre>
                   </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* Was ein Manifest unter `capabilities` verlangen kann, in Klartext
+   (Namen aus horizon-mods `Capability`). */
+const CAPABILITY: Record<string, string> = {
+  "game-read": "Spielzustand lesen",
+  chat: "Chat",
+  hud: "Anzeige im Spiel",
+  storage: "eigene Daten speichern",
+  command: "Befehle als du ausführen",
+  registries: "Blöcke, Items und Effekte hinzufügen",
+  ui: "eigene Menüs",
+  render: "Formen und Kamerawackeln zeichnen",
+  input: "eigene Tasten",
+  players: "Spieler auf dem Server",
+  world: "Blöcke der Welt ändern",
+  recipes: "Rezepte lesen",
+};
+
+/** Horizon: eigene Inhalts- und native Mods einer Instanz. */
+function HorizonModsPanel({ instance, running }: { instance: RustInstance; running: boolean }) {
+  const notify = useApp((s) => s.notify);
+  const [mods, setMods] = useState<HorizonMod[] | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+
+  const load = useCallback(() => void api.horizonMods.list(instance.id).then(setMods).catch((e) => {
+    setMods([]);
+    notify({ kind: "risk", title: "Mods ließen sich nicht lesen", detail: String(e) });
+  }), [instance.id, notify]);
+  useEffect(() => { load(); }, [load]);
+
+  async function run(what: Promise<unknown>, fail: string) {
+    try { await what; } catch (e) { notify({ kind: "risk", title: fail, detail: String(e) }); }
+    load();
+  }
+
+  const content = mods?.filter((m) => m.kind === "content") ?? [];
+  const native = mods?.filter((m) => m.kind === "native") ?? [];
+  const on = content.filter((m) => m.enabled).length;
+
+  return (
+    <div className="rust__mods">
+      <div className="bed__actions">
+        <Button tone="outline" icon="plus" onClick={() => void run(api.horizonMods.pick(instance.id), "Hinzufügen fehlgeschlagen")}>
+          Mod hinzufügen
+        </Button>
+        <Button tone="ghost" icon="folder" onClick={() => void api.horizonMods.openDir(instance.id)}>Mod-Ordner öffnen</Button>
+        <Button tone="ghost" icon="refresh" onClick={load}>Neu lesen</Button>
+      </div>
+      {mods === null ? null : mods.length === 0 ? (
+        <p className="bed__note">
+          Noch keine Horizon-Mods. Horizon hat ein eigenes Mod-System: <strong>.hmod</strong> für Inhalte (Blöcke, Items,
+          Rezepte, Texturen) und <strong>.hnmod</strong> für nativen Code. Java-Mods von Fabric oder NeoForge laufen hier nicht.
+          Mods findest du auf{" "}
+          <a href="#" onClick={(e) => { e.preventDefault(); void api.system.openExternal("https://playhorizon.dev/mods"); }}>playhorizon.dev/mods</a>.
+        </p>
+      ) : (
+        <>
+          <p className="bed__note">
+            {on} von {content.length} Inhalts-Mod(s) an{native.length ? ` · ${native.length} native` : ""}. Neue Mods
+            starten aus – wie im Spiel unter Optionen &gt; Mods.{running ? " Läuft das Spiel, dort umschalten." : ""}
+          </p>
+          <ul className="bed__list">
+            {mods.map((m) => (
+              <li key={m.file} className="rust__mod">
+                <div className="rust__mod-head">
+                  {m.kind === "content" ? (
+                    <Switch checked={m.enabled} label={`${m.name} einschalten`}
+                            disabled={running || !!m.problem || !m.id}
+                            onChange={(v) => void run(api.horizonMods.set(instance.id, m.id, v), "Umschalten fehlgeschlagen")} />
+                  ) : (
+                    <Badge tone="accent">Nativ</Badge>
+                  )}
+                  <span className="mod__name">{m.name}</span>
+                  <span className="mod__file">
+                    {[m.version && `v${m.version}`, m.authors.join(", "), bytes(m.size_bytes)].filter(Boolean).join(" · ")}
+                  </span>
+                  {confirm === m.file ? (
+                    <Button tone="danger" size="sm" icon="trash" disabled={running}
+                            onClick={() => { setConfirm(null); void run(api.horizonMods.remove(instance.id, m.file), "Entfernen fehlgeschlagen"); }}>
+                      Wirklich entfernen
+                    </Button>
+                  ) : (
+                    <Button tone="ghost" icon="trash" disabled={running} onClick={() => setConfirm(m.file)}
+                            aria-label={`${m.name} entfernen`} />
+                  )}
+                </div>
+                {m.problem && <ul className="rust__reasons"><li>{m.problem}</li></ul>}
+                {(m.description || m.capabilities.length > 0 || m.kind === "native") && (
+                  <p className="rust__mod-desc">
+                    {m.description}
+                    {m.capabilities.length > 0 && (
+                      <span> Darf: {m.capabilities.map((c) => CAPABILITY[c] ?? c).join(", ")}.</span>
+                    )}
+                    {m.kind === "native" && (
+                      <span> Nativer Code wird vom offiziellen Horizon-Launcher ins Spiel gebaut und läuft nicht in einer Sandbox.</span>
+                    )}
+                  </p>
                 )}
               </li>
             ))}

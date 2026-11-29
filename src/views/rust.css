@@ -58,3 +58,4 @@
 @keyframes rust-glanz { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .rust__legacy { display: flex; align-items: center; gap: var(--s-3); }
 .rust__legacy > span { flex: 1; }
+.rust__mod-desc { margin: 4px 0 0; font-size: var(--t-xs); color: var(--ink-muted); line-height: 1.5; }

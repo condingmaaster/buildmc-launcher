@@ -2282,6 +2282,44 @@ pub fn bhh_remove_mod(instance_id: String, file: String) -> Result<()> {
     crate::rust_edition::fabric::remove(&instance_id, &file)
 }
 
+/* ---- Horizon: eigene Mods (.hmod/.hnmod) ---------------------------------- */
+
+#[tauri::command]
+pub async fn horizon_list_mods(instance_id: String) -> Result<Vec<crate::rust_edition::hmods::HorizonMod>> {
+    blocking(move || crate::rust_edition::hmods::list(&instance_id)).await
+}
+
+#[tauri::command]
+pub fn horizon_set_mod(instance_id: String, mod_id: String, enabled: bool) -> Result<()> {
+    crate::rust_edition::hmods::set_enabled(&instance_id, &mod_id, enabled)
+}
+
+/// Dateiauswahl (.hmod/.hnmod) und alle gewaehlten Mods in die Instanz kopieren.
+#[tauri::command]
+pub async fn horizon_pick_mods(app: AppHandle, instance_id: String) -> Result<Vec<crate::rust_edition::hmods::HorizonMod>> {
+    use tauri_plugin_dialog::DialogExt;
+    let gewaehlt = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().add_filter("Horizon-Mod", &["hmod", "hnmod"]).blocking_pick_files()
+    }).await.map_err(|e| crate::Error::other(e.to_string()))?.unwrap_or_default();
+    let mut out = Vec::new();
+    for f in gewaehlt {
+        let pfad = f.into_path().map_err(|e| crate::Error::other(e.to_string()))?;
+        out.push(crate::rust_edition::hmods::add(&instance_id, &pfad)?);
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn horizon_remove_mod(instance_id: String, file: String) -> Result<()> {
+    crate::rust_edition::hmods::remove(&instance_id, &file)
+}
+
+#[tauri::command]
+pub fn horizon_open_mods_dir(instance_id: String) -> Result<()> {
+    let dir = crate::rust_edition::hmods::folder(&instance_id)?;
+    open::that_detached(&dir).map_err(|e| crate::Error::other(format!("Ordner ließ sich nicht öffnen: {e}")))
+}
+
 /// Den Mod-Ordner der Instanz im Dateimanager oeffnen (Mods hineinziehen).
 #[tauri::command]
 pub fn bhh_open_mods_dir(instance_id: String) -> Result<()> {

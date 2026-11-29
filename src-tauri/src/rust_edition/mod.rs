@@ -16,6 +16,7 @@
 
 pub mod engine;
 pub mod fabric;
+pub mod hmods;
 pub mod launch;
 pub mod prepare;
 

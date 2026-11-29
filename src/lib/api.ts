@@ -558,6 +558,28 @@ export const bhh = {
   openModsDir: (instanceId: string) => call<void>("bhh_open_mods_dir", { instanceId }),
 };
 
+/* ---- Horizon: eigene Mods (.hmod/.hnmod) ---------------------------------- */
+export interface HorizonMod {
+  file: string;
+  kind: "content" | "native";
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  authors: string[];
+  capabilities: string[];
+  enabled: boolean;
+  size_bytes: number;
+  problem: string;
+}
+export const horizonMods = {
+  list:    (instanceId: string) => call<HorizonMod[]>("horizon_list_mods", { instanceId }),
+  set:     (instanceId: string, modId: string, enabled: boolean) => call<void>("horizon_set_mod", { instanceId, modId, enabled }),
+  pick:    (instanceId: string) => call<HorizonMod[]>("horizon_pick_mods", { instanceId }),
+  remove:  (instanceId: string, file: string) => call<void>("horizon_remove_mod", { instanceId, file }),
+  openDir: (instanceId: string) => call<void>("horizon_open_mods_dir", { instanceId }),
+};
+
 /* ---- Ereignisse ------------------------------------------------------ */
 export const events = {
   downloadProgress: (h: (p: Progress) => void) => on<Progress>("download-progress", h),         // 0.1.3

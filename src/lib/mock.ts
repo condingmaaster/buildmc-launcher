@@ -619,6 +619,17 @@ const handlers: Record<string, (a: any) => unknown> = {
     built: true, outdated: false, horizon_version: "0.9.2", launch_api: "1", prepared: true,
     microsoft_account: true, account_name: "JUWAN2011", minecraft_version: "26.3", building: false, preparing: false,
   }),
+  horizon_list_mods: () => H_MODS.map((m) => ({ ...m })),
+  horizon_set_mod: ({ modId, enabled }: { modId: string; enabled: boolean }) => {
+    const m = H_MODS.find((x) => x.id === modId);
+    if (m) m.enabled = enabled;
+  },
+  horizon_pick_mods: () => [],
+  horizon_remove_mod: ({ file }: { file: string }) => {
+    const i = H_MODS.findIndex((x) => x.file === file);
+    if (i >= 0) H_MODS.splice(i, 1);
+  },
+  horizon_open_mods_dir: () => undefined,
   rust_list_instances: ({ variant }: { variant: "horizon" | "bhh" }) => variant === "horizon"
     ? [{ id: "h1", name: "Horizon Survival", created_at: "2026-11-20T18:00:00Z", last_played: "2026-11-28T21:10:00Z",
          play_seconds: 14_400, launch_count: 9, quick_server: "", quick_world: "", fullscreen: false, variant: "horizon", jvm_heap_mb: 0 }]
@@ -1425,6 +1436,17 @@ const SHOTS: Screenshot[] = [
   { file: "2026-11-27_20.14.03.png", size_bytes: 2_400_000, modified: 1_795_900_000 },
   { file: "2026-11-26_19.02.51.png", size_bytes: 2_100_000, modified: 1_795_800_000 },
   { file: "2026-11-20_21.40.12.png", size_bytes: 2_600_000, modified: 1_795_200_000 },
+];
+const H_MODS = [
+  { file: "zoom.hmod", kind: "content" as const, id: "zoom", name: "Zoom", version: "0.3.0", description: "Mit C heranzoomen.",
+    authors: ["horizon-rust"], capabilities: ["input", "render"], enabled: true, size_bytes: 48_000, problem: "" },
+  { file: "copper_tools.hmod", kind: "content" as const, id: "copper_tools", name: "Kupferwerkzeuge", version: "1.2.0",
+    description: "Werkzeuge und Rüstung aus Kupfer.", authors: ["Ana"], capabilities: ["registries"], enabled: false,
+    size_bytes: 820_000, problem: "" },
+  { file: "kaputt.hmod", kind: "content" as const, id: "", name: "kaputt", version: "", description: "", authors: [],
+    capabilities: [], enabled: false, size_bytes: 12, problem: "Kein gültiges Zip-Archiv" },
+  { file: "minimap.hnmod", kind: "native" as const, id: "minimap", name: "minimap", version: "0.9.1", description: "",
+    authors: [], capabilities: [], enabled: true, size_bytes: 210_000, problem: "" },
 ];
 const MORE_SHOTS: (Screenshot & { instance_id: string })[] = [
   { instance_id: "156caedd", file: "2026-11-25_18.30.10.png", size_bytes: 2_300_000, modified: 1_795_700_000 },
