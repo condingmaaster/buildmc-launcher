@@ -56,3 +56,5 @@
   animation: rust-glanz 1.4s linear infinite;
 }
 @keyframes rust-glanz { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.rust__legacy { display: flex; align-items: center; gap: var(--s-3); }
+.rust__legacy > span { flex: 1; }

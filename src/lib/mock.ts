@@ -614,7 +614,16 @@ const handlers: Record<string, (a: any) => unknown> = {
     available_versions: BEDROCK_VERSIONS.length,
   }),
   bedrock_open_ui: () => undefined,
-  rust_list_instances: () => [],
+  rust_status: ({ variant }: { variant: "horizon" | "bhh" }) => ({
+    variant, jdk_found: true, bundled: true, source_found: false, source_revision: "", cargo_found: false,
+    built: true, outdated: false, horizon_version: "0.9.2", launch_api: "1", prepared: true,
+    microsoft_account: true, account_name: "JUWAN2011", minecraft_version: "26.3", building: false, preparing: false,
+  }),
+  rust_list_instances: ({ variant }: { variant: "horizon" | "bhh" }) => variant === "horizon"
+    ? [{ id: "h1", name: "Horizon Survival", created_at: "2026-11-20T18:00:00Z", last_played: "2026-11-28T21:10:00Z",
+         play_seconds: 14_400, launch_count: 9, quick_server: "", quick_world: "", fullscreen: false, variant: "horizon", jvm_heap_mb: 0 }]
+    : [{ id: "b1", name: "Hybrid-Test", created_at: "2026-11-12T18:00:00Z", last_played: "2026-11-14T20:00:00Z",
+         play_seconds: 1_800, launch_count: 2, quick_server: "", quick_world: "", fullscreen: false, variant: "bhh", jvm_heap_mb: 2048 }],
   rust_running: () => [],
   bedrock_list_versions: () => BEDROCK_VERSIONS,
   bedrock_list_instances: () => BEDROCK_INSTANCES,

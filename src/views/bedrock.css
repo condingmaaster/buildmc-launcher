@@ -16,8 +16,9 @@
 .bed__status-row { display: flex; gap: var(--s-2); flex-wrap: wrap; }
 .bed__actions { display: flex; gap: var(--s-2); flex-wrap: wrap; }
 
-.bed__create { display: flex; gap: var(--s-2); }
-.bed__create .input:first-child { flex: 2; }
+.bed__create { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.bed__create .input { flex: 1 1 200px; min-width: 0; }
+.bed__create .input:first-child { flex: 2 1 160px; }
 .bed__create select.input { flex: 1; }
 
 .bed__list {

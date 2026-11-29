@@ -35,6 +35,8 @@ export function RustEdition({ variant }: { variant: RustVariant }) {
   const reloadAll = useApp((s) => s.reloadRustInstances);
   const startInstance = useApp((s) => s.startRustInstance);
   const stopInstance = useApp((s) => s.stopRustInstance);
+  const go = useApp((s) => s.go);
+  const legacy = useApp((s) => s.rustInstances.filter((i) => i.variant === "bhh").length);
 
   const [status, setStatus] = useState<RustStatus | null>(null);
   const [instances, setInstances] = useState<RustInstance[]>([]);
@@ -163,10 +165,23 @@ export function RustEdition({ variant }: { variant: RustVariant }) {
 
       <div className="bed u-scroll">
         {variant === "bhh" && (
-          <p className="bed__note rust__intro">
-            Horizons native Rust-Engine plus eine eingebettete JVM für Fabric-Mods. Die Fabric-Unterstützung wächst
-            Schritt für Schritt: welcher Mod schon läuft, prüft BuildMC an jeder Mod-Datei selbst (siehe Instanzen).
-          </p>
+          <div className="bed__note rust__intro rust__legacy">
+            <span>
+              BuildMC Horizon Hybrid wird nicht weiterentwickelt: Horizon hat inzwischen ein eigenes Mod-System
+              (.hmod/.hnmod) und importiert Modrinth- und CurseForge-Packs selbst. Deine Hybrid-Instanzen laufen
+              hier weiter; neue legst du besser in Horizon an.
+            </span>
+            <Button size="sm" tone="outline" onClick={() => go({ name: "rust" })}>Zu Horizon</Button>
+          </div>
+        )}
+        {variant === "horizon" && legacy > 0 && (
+          <div className="bed__note rust__intro rust__legacy">
+            <span>
+              {legacy === 1 ? "Eine ältere Hybrid-Instanz" : `${legacy} ältere Hybrid-Instanzen`} (Horizon + Fabric-Brücke)
+              {" "}lieg{legacy === 1 ? "t" : "en"} noch bereit.
+            </span>
+            <Button size="sm" tone="ghost" onClick={() => go({ name: "bhh" })}>Öffnen</Button>
+          </div>
         )}
 
         <section className="bed__card">

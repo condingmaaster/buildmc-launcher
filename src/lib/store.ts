@@ -119,7 +119,8 @@ export const useApp = create<State>((set, get) => ({
       api.rust.running().catch(() => []),
     ]);
     const edition: Edition = config.default_edition === "bedrock" ? "bedrock"
-      : config.default_edition === "rust" ? "rust" : config.default_edition === "bhh" ? "bhh" : "java";
+      // "bhh" ist kein eigener Schalter mehr und landet bei Horizon.
+      : config.default_edition === "rust" || config.default_edition === "bhh" ? "rust" : "java";
     applyTheme(config);
     applyEditionAccent(config, edition);
     set({

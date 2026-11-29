@@ -29,21 +29,27 @@ const BHH_NAV: { name: View["name"]; icon: IconName; label: string }[] = [
 const EDITION_INFO: Record<Edition, { label: string; icon: IconName }> = {
   java:    { label: "Java Edition", icon: "grass" },
   bedrock: { label: "Bedrock Edition", icon: "bedrock" },
-  rust:    { label: "Horizon (Rust, inoffiziell)", icon: "rust" },
+  rust:    { label: "Horizon – Java 26.3 in Rust neu geschrieben (inoffiziell)", icon: "rust" },
   bhh:     { label: "BuildMC Horizon Hybrid (Rust + Fabric, inoffiziell)", icon: "hybrid" },
 };
 
-/** Senkrechter Zwei-Wege-Schalter zwischen Java und Bedrock -- keine
- *  waagerechte Textkapsel: die Leiste ist nur ~84px breit und senkrecht
- *  aufgebaut, "Java | Bedrock" als Text passt darin nicht lesbar. */
+/** Senkrechter Schalter Java / Bedrock / Horizon -- keine waagerechte
+ *  Textkapsel: die Leiste ist nur ~84px breit.
+ *
+ *  BuildMC Horizon Hybrid steht nicht mehr darin: Horizon bringt ein
+ *  eigenes Mod-System (.hmod/.hnmod) und Modpack-Import mit, Java-Mods
+ *  laufen dort grundsätzlich nicht -- die Fabric-Brücke war ein vierter
+ *  Knopf ohne Mehrwert. Bestehende Hybrid-Instanzen erreicht man aus der
+ *  Horizon-Ansicht. */
 function EditionSwitch() {
   const edition = useApp((s) => s.edition);
   const setEdition = useApp((s) => s.setEdition);
   const supported = useApp((s) => s.bedrockPlatformSupported);
 
   // Ohne mcpelauncher (Windows) bleiben Java und Rust.
-  const editions: Edition[] = supported ? ["java", "bedrock", "rust", "bhh"] : ["java", "rust", "bhh"];
-  const pos = Math.max(0, editions.indexOf(edition));
+  const editions: Edition[] = supported ? ["java", "bedrock", "rust"] : ["java", "rust"];
+  const shown = edition === "bhh" ? "rust" : edition;
+  const pos = Math.max(0, editions.indexOf(shown));
 
   return (
     <div className="ed" role="radiogroup" aria-label="Spielart" style={{ ["--ed-n" as string]: editions.length, ["--ed-i" as string]: pos }}>
@@ -52,10 +58,10 @@ function EditionSwitch() {
         <button
           key={e}
           role="radio"
-          aria-checked={edition === e}
+          aria-checked={shown === e}
           aria-label={EDITION_INFO[e].label}
           title={EDITION_INFO[e].label}
-          className={`ed__opt${edition === e ? " is-on" : ""}`}
+          className={`ed__opt${shown === e ? " is-on" : ""}`}
           onClick={() => setEdition(e)}
         >
           <Icon name={EDITION_INFO[e].icon} size={17} />
@@ -98,7 +104,8 @@ export function Rail() {
       <ul className="rail__nav" key={edition}>
         {nav.map((item) => {
           const on = view.name === item.name
-            || (item.name === "library" && view.name === "instance");
+            || (item.name === "library" && view.name === "instance")
+            || (item.name === "rust" && view.name === "bhh");
           const dot = item.name === "library" && running.length > 0
             ? running.length
             : item.name === "bedrock" && bedrockRunning.length > 0
