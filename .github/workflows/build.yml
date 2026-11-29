@@ -49,8 +49,35 @@ jobs:
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: BuildMC Launcher v__VERSION__
-          releaseDraft: ${{ github.ref_type != 'tag' }}
+          # Immer erst als Entwurf: sonst ist das Release "latest", sobald
+          # Linux fertig ist, und der Windows-Knopf der Download-Seiten
+          # findet noch keine .exe. Veroeffentlicht wird im Job "publish".
+          releaseDraft: true
           args: ${{ matrix.args }}
+
+  # Wenn Windows und Linux beide fertig sind: Kopien mit festem Namen
+  # anhaengen und das Release veroeffentlichen. Die Download-Seiten
+  # verlinken releases/latest/download/<fester Name> -- ein Klick laedt
+  # direkt, ohne Umweg ueber die Release-Seite und ohne GitHub-API.
+  publish:
+    needs: build
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Feste Dateinamen anhaengen und veroeffentlichen
+        run: |
+          set -euo pipefail
+          mkdir dl && cd dl
+          gh release download "$TAG" --pattern 'BuildMC_Launcher_*'
+          cp BuildMC_Launcher_*-setup.exe BuildMC-Launcher-Windows-Setup.exe
+          cp BuildMC_Launcher_*.msi BuildMC-Launcher-Windows.msi
+          cp BuildMC_Launcher_*.deb BuildMC-Launcher-Linux.deb
+          gh release upload "$TAG" --clobber BuildMC-Launcher-Windows-Setup.exe BuildMC-Launcher-Windows.msi BuildMC-Launcher-Linux.deb
+          gh release edit "$TAG" --draft=false --latest
 
   # Store-Paket (.msix) fuer das Microsoft Partner Center. Unsigniert --
   # der Store signiert beim Einreichen selbst. Liegt danach als
