@@ -230,6 +230,8 @@ pub fn run() {
             // Fremde Launcher
             commands::detect_foreign_launchers,
             commands::import_foreign_instance,
+            commands::inspect_foreign_instance,
+            commands::pick_foreign_folder,
             // Selbstaktualisierung
             commands::check_for_update,
             commands::download_and_install_update,

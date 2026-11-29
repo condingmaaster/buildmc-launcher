@@ -831,3 +831,36 @@ export interface BlockedCollected {
   added: string[];
   remaining: BlockedFile[];
 }
+
+/* ---- Import aus anderen Launchern ---------------------------------- */
+
+export interface ForeignInstance {
+  launcher: string;
+  name: string;
+  path: string;
+  mc_version: string;
+  loader: string;
+  loader_version: string | null;
+  mod_count: number;
+  /** Version oder Loader stammen aus den Mods, nicht vom Launcher. */
+  guessed: boolean;
+}
+
+export interface ForeignLauncher {
+  launcher: string;
+  path: string;
+  count: number;
+  instances: ForeignInstance[];
+}
+
+export interface ForeignHints {
+  name?: string | null;
+  mc_version?: string | null;
+  loader?: string | null;
+  loader_version?: string | null;
+}
+
+export interface ForeignImport {
+  instance: Instance;
+  warning: string | null;
+}

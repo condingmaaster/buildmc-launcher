@@ -8,6 +8,7 @@
    ========================================================================= */
 
 import type {
+  ForeignLauncher,
   Watch,
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
   ModVersion, ProjectType, World, WorldBackup, WorldInfo, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, LogFile, LogContent, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot, KnownServer, ServerOverview, ServerStatus,
@@ -1374,14 +1375,42 @@ const handlers: Record<string, (a: any) => unknown> = {
     const j = MORE_SHOTS.findIndex((x) => x.file === file);
     if (j >= 0) MORE_SHOTS.splice(j, 1);
   },
-  detect_foreign_launchers: () => [
-    { launcher: "Prism Launcher", path: "~/.local/share/PrismLauncher", count: 4 },
-  ],
+  detect_foreign_launchers: () => FOREIGN,
+  inspect_foreign_instance: ({ path }: { path: string }) => ({
+    launcher: "", name: path.split("/").pop() || path, path, mc_version: "1.21.4",
+    loader: "fabric", loader_version: null, mod_count: 23, guessed: true,
+  }),
+  pick_foreign_folder: () => "/home/du/.dawn/profiles/PvP",
+  import_foreign_instance: ({ path, hints }: { path: string; hints: { mc_version?: string; loader?: string } | null }) => {
+    const src = FOREIGN.flatMap((l) => l.instances).find((i) => i.path === path);
+    const inst = {
+      ...INSTANCES[0], id: `imp-${Math.random().toString(36).slice(2, 8)}`,
+      name: src?.name ?? path.split("/").pop() ?? "Import",
+      mc_version: hints?.mc_version || src?.mc_version || "1.21.4",
+      loader: (hints?.loader || src?.loader || "fabric") as Instance["loader"],
+      last_played: "", play_seconds: 0, notes: `Übernommen aus ${src?.launcher ?? "Ordner"} (${path})`,
+    } as Instance;
+    INSTANCES.push(inst);
+    return { instance: inst, warning: null };
+  },
   suggest_jvm_flags: () => [
     "-XX:+UseZGC", "-XX:+ZGenerational", "-Xmx6G", "-Xms2G",
     "-XX:+AlwaysPreTouch", "-XX:+UseTransparentHugePages",
   ],
 };
+
+const FOREIGN: ForeignLauncher[] = [
+  { launcher: "Prism Launcher", path: "~/.local/share/PrismLauncher/instances", count: 2, instances: [
+    { launcher: "Prism / MultiMC", name: "Fabulously Optimized", path: "~/.local/share/PrismLauncher/instances/FO", mc_version: "1.21.4", loader: "fabric", loader_version: "0.16.10", mod_count: 72, guessed: false },
+    { launcher: "Prism / MultiMC", name: "All the Mods 9", path: "~/.local/share/PrismLauncher/instances/ATM9", mc_version: "1.20.1", loader: "forge", loader_version: "47.2.0", mod_count: 412, guessed: false },
+  ] },
+  { launcher: "CurseForge", path: "~/curseforge/minecraft/Instances", count: 1, instances: [
+    { launcher: "CurseForge", name: "Better MC", path: "~/curseforge/minecraft/Instances/Better MC", mc_version: "1.20.1", loader: "neoforge", loader_version: "47.1.106", mod_count: 260, guessed: false },
+  ] },
+  { launcher: "Dawn", path: "~/.dawn", count: 1, instances: [
+    { launcher: "Dawn", name: "PvP 1.8.9", path: "~/.dawn/profiles/PvP", mc_version: "1.8.9", loader: "forge", loader_version: null, mod_count: 9, guessed: true },
+  ] },
+];
 
 const WORLDS: World[] = [
   { folder: "Neue_Welt",  size_bytes: 412_000_000, modified: 1_790_000_000, valid: true },

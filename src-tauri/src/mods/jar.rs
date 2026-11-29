@@ -157,6 +157,97 @@ pub fn from_filename(path: &Path) -> JarInfo {
     }
 }
 
+/// Fuer welchen Loader und welche Minecraft-Fassung eine Mod gebaut ist.
+///
+/// Dient dem Import aus Launchern, die das nirgends ablegen: dann muss die
+/// Mehrheit der Mods verraten, wofuer die Instanz gedacht war.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Platform {
+    /// `fabric`, `quilt`, `forge`, `neoforge` -- oder `forge+neoforge`,
+    /// wenn eine Datei beide Beschreibungen mitbringt.
+    pub loader: &'static str,
+    /// Die Minecraft-Angaben aus der Abhaengigkeitsliste, roh.
+    pub minecraft: Vec<String>,
+}
+
+pub fn platform(path: &Path) -> Option<Platform> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut zip = zip::ZipArchive::new(file).ok()?;
+    let text = |zip: &mut zip::ZipArchive<std::fs::File>, name: &str| -> Option<String> {
+        let mut f = zip.by_name(name).ok()?;
+        let mut raw = String::new();
+        f.read_to_string(&mut raw).ok()?;
+        Some(raw)
+    };
+
+    if let Some(raw) = text(&mut zip, "fabric.mod.json") {
+        let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+        return Some(Platform { loader: "fabric", minecraft: strings(&v["depends"]["minecraft"]) });
+    }
+    if let Some(raw) = text(&mut zip, "quilt.mod.json") {
+        let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+        let mut minecraft = Vec::new();
+        for dep in v["quilt_loader"]["depends"].as_array().into_iter().flatten() {
+            if dep["id"] == "minecraft" {
+                minecraft.extend(strings(&dep["versions"]));
+            }
+        }
+        return Some(Platform { loader: "quilt", minecraft });
+    }
+    let neo = text(&mut zip, "META-INF/neoforge.mods.toml");
+    let forge = text(&mut zip, "META-INF/mods.toml");
+    let loader = match (&neo, &forge) {
+        (Some(_), Some(_)) => "forge+neoforge",
+        (Some(_), None) => "neoforge",
+        (None, Some(_)) => "forge",
+        (None, None) => return None,
+    };
+    let mut minecraft = neo.as_deref().map(minecraft_range).unwrap_or_default();
+    if minecraft.is_empty() {
+        minecraft = forge.as_deref().map(minecraft_range).unwrap_or_default();
+    }
+    Some(Platform { loader, minecraft })
+}
+
+/// Fabric erlaubt eine Zeichenkette oder eine Liste davon.
+fn strings(v: &serde_json::Value) -> Vec<String> {
+    match v {
+        serde_json::Value::String(s) => vec![s.clone()],
+        serde_json::Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Die `versionRange` des Abhaengigkeitsblocks mit `modId = "minecraft"`.
+/// Die Reihenfolge der Schluessel im Block ist frei, darum je Block sammeln.
+fn minecraft_range(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let (mut is_mc, mut range) = (false, None::<String>);
+    let mut flush = |is_mc: &mut bool, range: &mut Option<String>| {
+        if *is_mc {
+            out.extend(range.take());
+        }
+        *is_mc = false;
+        *range = None;
+    };
+    for line in raw.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            flush(&mut is_mc, &mut range);
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else { continue };
+        let value = value.split('#').next().unwrap_or("").trim().trim_matches('"').trim_matches('\'');
+        match key.trim() {
+            "modId" => is_mc = value == "minecraft",
+            "versionRange" => range = Some(value.to_string()),
+            _ => {}
+        }
+    }
+    flush(&mut is_mc, &mut range);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,5 +299,20 @@ mod tests {
     #[test]
     fn toml_ohne_modid_ergibt_nichts() {
         assert!(parse_toml_fields("displayName = \"nur ein Name\"").is_none());
+    }
+
+    #[test]
+    fn minecraft_bereich_aus_mods_toml() {
+        let raw = r#"
+            [[mods]]
+            modId = "jei"
+            [[dependencies.jei]]
+            modId = "forge"
+            versionRange = "[47,)"
+            [[dependencies.jei]]
+            versionRange = "[1.20.1,1.21)" # Kommentar
+            modId = "minecraft"
+        "#;
+        assert_eq!(minecraft_range(raw), vec!["[1.20.1,1.21)".to_string()]);
     }
 }

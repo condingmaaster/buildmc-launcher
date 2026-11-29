@@ -1529,15 +1529,87 @@ pub async fn export_for_modrinth(instance_id: String) -> Result<String> {
 /* ---- Fremde Launcher ----------------------------------------------------- */
 
 #[tauri::command]
-pub fn detect_foreign_launchers() -> Vec<crate::modpack::foreign::ForeignLauncher> {
-    crate::modpack::foreign::detect()
+pub async fn detect_foreign_launchers() -> Vec<crate::modpack::foreign::ForeignLauncher> {
+    // Liest Mods und Datenbanken -- nicht auf dem Hauptfaden.
+    tokio::task::spawn_blocking(crate::modpack::foreign::detect).await.unwrap_or_default()
+}
+
+#[derive(serde::Serialize)]
+pub struct ForeignImport {
+    pub instance: InstanceConfig,
+    /// Übernommen, aber der Loader liess sich nicht einrichten.
+    pub warning: Option<String>,
+}
+
+/// Ordner einer Instanz aus einem beliebigen Launcher wählen.
+#[tauri::command]
+pub async fn pick_foreign_folder(app: AppHandle) -> Result<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let gewaehlt = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().set_title("Instanzordner wählen").blocking_pick_folder()
+    }).await.map_err(|e| crate::Error::other(e.to_string()))?;
+    match gewaehlt {
+        Some(f) => Ok(Some(f.into_path().map_err(|e| crate::Error::other(e.to_string()))?
+            .to_string_lossy().into_owned())),
+        None => Ok(None),
+    }
 }
 
 #[tauri::command]
-pub async fn import_foreign_instance(path: String) -> Result<InstanceConfig> {
-    tokio::task::spawn_blocking(move || crate::modpack::foreign::import(std::path::Path::new(&path)))
+pub async fn inspect_foreign_instance(path: String) -> Result<crate::modpack::foreign::ForeignInstance> {
+    tokio::task::spawn_blocking(move || crate::modpack::foreign::inspect(std::path::Path::new(&path)))
         .await
         .map_err(|e| crate::Error::other(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn import_foreign_instance(
+    path: String,
+    hints: Option<crate::modpack::foreign::ImportHints>,
+) -> Result<ForeignImport> {
+    let hints = hints.unwrap_or_default();
+    let mut instance = tokio::task::spawn_blocking(move || {
+        crate::modpack::foreign::import(std::path::Path::new(&path), &hints)
+    })
+    .await
+    .map_err(|e| crate::Error::other(e.to_string()))??;
+
+    let Some(kind) = crate::loader::LoaderKind::parse(&instance.loader) else {
+        return Ok(ForeignImport { instance, warning: None });
+    };
+    // Erst die Fassung des alten Launchers, scheitert sie, die empfohlene.
+    let mc = instance.mc_version.clone();
+    let mut last_err = None;
+    if let Some(v) = instance.fabric_version.clone() {
+        match crate::loader::install(kind, &mc, &v).await {
+            Ok(_) => return Ok(ForeignImport { instance, warning: None }),
+            Err(e) => last_err = Some(e.to_string()),
+        }
+    }
+    let result = async {
+        let v = crate::loader::recommended(kind, &mc).await?;
+        crate::loader::install(kind, &mc, &v).await?;
+        Ok::<_, crate::Error>(v)
+    }
+    .await;
+    let warning = match result {
+        Ok(v) => {
+            let note = last_err.map(|_| format!(
+                "{} {} ließ sich nicht laden, eingerichtet ist {v}.",
+                kind.label(),
+                instance.fabric_version.as_deref().unwrap_or("?")
+            ));
+            instance.fabric_version = Some(v);
+            crate::instance::save(&instance)?;
+            note
+        }
+        Err(e) => Some(format!(
+            "Übernommen, aber {} ließ sich nicht einrichten: {}",
+            kind.label(),
+            last_err.unwrap_or_else(|| e.to_string())
+        )),
+    };
+    Ok(ForeignImport { instance, warning })
 }
 
 /* ---- Entdecken ---------------------------------------------------------- */

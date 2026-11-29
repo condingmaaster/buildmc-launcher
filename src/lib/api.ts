@@ -9,6 +9,7 @@
 
 import { call, on } from "./bridge";
 import type {
+  ForeignHints, ForeignImport, ForeignInstance, ForeignLauncher,
   ModProfile, ModProfileResult, LogFile, LogContent,
   ModProblem, ModDiff, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, StorageEntry,
   Account, AiLogEvent, AiModel, AiStatus, AssistantSession, PlayerProfile, Understanding, BedrockInstance, BedrockStatus,
@@ -87,9 +88,12 @@ export const instances = {
   duplicate: (id: string, name: string) => call<Instance>("duplicate_instance", { id, name }),
   setGroup:  (id: string, group: string | null) => call<void>("set_instance_group", { id, group }),
   openFolder:(id: string) => call<void>("open_instance_folder", { id }),
-  /** Import aus Prism, MultiMC, CurseForge oder der Modrinth-App. */
-  importForeign: (path: string) => call<Instance>("import_foreign_instance", { path }),
-  detectForeign: () => call<{ launcher: string; path: string; count: number }[]>("detect_foreign_launchers"),
+  /** Import aus Prism, CurseForge, ATLauncher, GDLauncher, Dawn, dem offiziellen Launcher … */
+  importForeign: (path: string, hints?: ForeignHints) =>
+    call<ForeignImport>("import_foreign_instance", { path, hints: hints ?? null }),
+  detectForeign: () => call<ForeignLauncher[]>("detect_foreign_launchers"),
+  inspectForeign: (path: string) => call<ForeignInstance>("inspect_foreign_instance", { path }),
+  pickForeignFolder: () => call<string | null>("pick_foreign_folder"),
 };
 
 /* ---- Sicherungen ----------------------------------------------------- */

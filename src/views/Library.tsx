@@ -6,6 +6,7 @@ import { Icon } from "../components/Icon";
 import { Badge, Button, Segmented, Empty } from "../components/ui";
 import { LOADER_LABEL, ago, num, playtime } from "../lib/format";
 import { CreateInstance } from "./CreateInstance";
+import { ImportDialog } from "./ImportDialog";
 import type { Instance, JoinTarget } from "../lib/types";
 import "./library.css";
 
@@ -20,6 +21,7 @@ export function Library() {
   const notify = useApp((s) => s.notify);
   const reload = useApp((s) => s.reloadInstances);
   const [importing, setImporting] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const importingRef = useRef(false);
 
   /* Ein .mrpack von der Platte wird zu einer neuen Instanz -- samt Loader. */
@@ -100,7 +102,7 @@ export function Library() {
     return (
       <>
         <TopBar query={query} onQuery={setQuery} sort={sort} onSort={setSort}
-                count={0} onCreate={() => setCreating(true)} onImport={importPack} importing={importing} />
+                count={0} onCreate={() => setCreating(true)} onImport={() => setImportOpen(true)} importing={importing} />
         <div className="lib__empty">
           <Empty
             icon="library"
@@ -115,6 +117,8 @@ export function Library() {
           />
         </div>
         {creating && <CreateInstance onClose={() => setCreating(false)} />}
+      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onPackFile={() => void importPack()} />}
+        {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onPackFile={() => void importPack()} />}
       </>
     );
   }
@@ -122,7 +126,7 @@ export function Library() {
   return (
     <>
       <TopBar query={query} onQuery={setQuery} sort={sort} onSort={setSort}
-              count={ordered.length} onCreate={() => setCreating(true)} onImport={importPack} importing={importing} />
+              count={ordered.length} onCreate={() => setCreating(true)} onImport={() => setImportOpen(true)} importing={importing} />
 
       <div className="lib u-scroll">
         {focus && (
@@ -165,6 +169,7 @@ export function Library() {
       </div>
 
       {creating && <CreateInstance onClose={() => setCreating(false)} />}
+      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onPackFile={() => void importPack()} />}
     </>
   );
 }
@@ -224,7 +229,7 @@ function TopBar({ query, onQuery, sort, onSort, count, onCreate, onImport, impor
       />
 
       <Button icon="download" onClick={onImport} disabled={importing}
-              title="Modpack (.mrpack von Modrinth oder .zip von CurseForge) als neue Instanz importieren">
+              title="Modpack-Datei oder Instanz aus einem anderen Launcher (Prism, CurseForge, Dawn …) übernehmen">
         {importing ? "Importiert…" : "Importieren"}
       </Button>
       <Button tone="primary" icon="plus" onClick={onCreate}>Neu</Button>

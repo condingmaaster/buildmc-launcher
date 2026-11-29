@@ -1,0 +1,63 @@
+/* Importieren -- gleiche Hülle wie „Neue Instanz“, innen eine Liste. */
+
+.imp { height: min(760px, 92vh); }
+
+.imp__body {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: var(--s-5);
+  display: flex; flex-direction: column; gap: var(--s-4);
+}
+
+.imp__ways { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+@media (max-width: 560px) { .imp__ways { grid-template-columns: 1fr; } }
+
+.imp__way {
+  display: flex; align-items: center; gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  background: var(--bg-raised); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  text-align: left; cursor: pointer;
+  transition: border-color var(--d-fast), background var(--d-fast);
+}
+.imp__way:hover:not(:disabled) { border-color: var(--accent); }
+.imp__way:disabled { opacity: 0.5; cursor: default; }
+.imp__way span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.imp__way small { color: var(--ink-muted); font-size: var(--t-xs); }
+
+.imp__title { margin: var(--s-2) 0 0; font-size: var(--t-md); }
+.imp__note { margin: 0; color: var(--ink-muted); font-size: var(--t-sm); line-height: 1.5; }
+
+.imp__group { display: flex; flex-direction: column; gap: var(--s-2); }
+.imp__ghead { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.imp__path { flex: 1; min-width: 0; color: var(--ink-muted); font-size: var(--t-xs); }
+
+.imp__list {
+  list-style: none; margin: 0; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  overflow: hidden;
+}
+.imp__row + .imp__row { border-top: 1px solid var(--line); }
+.imp__row.is-open { background: var(--bg-raised); }
+
+.imp__main { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); }
+.imp__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.imp__name { font-weight: 600; }
+.imp__meta { color: var(--ink-muted); font-size: var(--t-xs); }
+
+.imp__edit {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3);
+  padding: 0 var(--s-3) var(--s-3);
+}
+.imp__edit label { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-xs); color: var(--ink-muted); }
+.imp__edit select, .imp__edit input {
+  min-width: 140px; padding: 6px 8px;
+  background: var(--bg-surface); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+}
+.imp__editbtns { display: flex; gap: var(--s-2); margin-left: auto; }
+
+.imp__foot {
+  padding: var(--s-3) var(--s-5);
+  border-top: 1px solid var(--line);
+  color: var(--ink-muted); font-size: var(--t-xs);
+}
