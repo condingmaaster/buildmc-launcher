@@ -1,6 +1,7 @@
 //! Gespeicherte Server.
 
 pub mod lan;
+pub mod overview;
 pub mod ping;
 
 use serde::{Deserialize, Serialize};
@@ -15,11 +16,13 @@ pub struct SavedServer {
     pub name: String,
     pub address: String,
     pub favorite: bool,
+    /// Instanz, mit der beigetreten wird; None = Vorschlag des Launchers.
+    pub instance_id: Option<String>,
 }
 
 impl Default for SavedServer {
     fn default() -> Self {
-        Self { id: String::new(), name: String::new(), address: String::new(), favorite: false }
+        Self { id: String::new(), name: String::new(), address: String::new(), favorite: false, instance_id: None }
     }
 }
 

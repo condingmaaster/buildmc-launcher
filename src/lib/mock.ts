@@ -10,7 +10,7 @@
 import type {
   Watch,
   Account, Config, Instance, InstalledMod, JavaInfo, LanServer, ManifestType,
-  ModVersion, ProjectType, World, WorldBackup, WorldInfo, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, LogFile, LogContent, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot,
+  ModVersion, ProjectType, World, WorldBackup, WorldInfo, ModProblem, ModDiff, ModProfile, ModProfileResult, InstServer, ConfigFile, PackFile, DataPack, WorldStats, Schematic, Screenshot, LogFile, LogContent, StorageEntry, RunningInstance, SavedServer, SearchResult, Snapshot, KnownServer, ServerOverview, ServerStatus,
   Telemetry, VersionEntry,
 } from "./types";
 import { withChannel } from "./versions";
@@ -71,16 +71,43 @@ const WATCHES: Watch[] = [];
 const MOD_GROUPS: Record<string, string> = {};
 
 const SERVERS: SavedServer[] = [
-  { id: "s1", name: "BuildMC Hauptserver", address: "play.buildmc.io", favorite: true,
-    status: { online: true, players_online: 47, players_max: 120, version: "BuildMC 26.1.2",
-              motd: "Willkommen zurück", latency_ms: 24, favicon: null } },
-  { id: "s2", name: "CommunitySMP", address: "smp.example.net", favorite: false,
-    status: { online: true, players_online: 8, players_max: 40, version: "Paper 1.21.4",
-              motd: "Saison 3 läuft", latency_ms: 91, favicon: null } },
-  { id: "s3", name: "Testserver", address: "localhost:25565", favorite: false,
-    status: { online: false, players_online: 0, players_max: 0, version: "",
-              motd: "", latency_ms: 0, favicon: null } },
+  { id: "s1", name: "BuildMC Hauptserver", address: "play.buildmc.io", favorite: true, instance_id: null },
+  { id: "s2", name: "CommunitySMP", address: "smp.example.net", favorite: false, instance_id: "d4972690" },
+  { id: "s3", name: "Testserver", address: "localhost:25565", favorite: false, instance_id: null },
 ];
+
+/* Was die Server im Mock antworten -- mit leicht schwankendem Ping. */
+const MOCK_STATUS: Record<string, Omit<ServerStatus, "latency_ms"> & { ms: number }> = {
+  "play.buildmc.io": { online: true, players_online: 47, players_max: 120, version: "Paper 1.21.4",
+    motd: "Willkommen zurück", players: ["Steve", "Flowe_X2", "Alex"], favicon: null, ms: 24 },
+  "smp.example.net": { online: true, players_online: 8, players_max: 40, version: "Paper 1.21.11",
+    motd: "Saison 3 läuft", players: ["mka197"], favicon: null, ms: 91 },
+  "cousinsmp.de": { online: true, players_online: 12, players_max: 100, version: "Velocity 1.21.x-26.1",
+    motd: "Cousin SMP — Nova & Farmwelt", players: ["FossilGnat8554", "JasonABIII"], favicon: null, ms: 38 },
+  "hugosmp.net": { online: true, players_online: 3, players_max: 20, version: "Paper 1.20.1",
+    motd: "Hugo SMP", players: [], favicon: null, ms: 55 },
+};
+
+const MOCK_PLAYED: Record<string, Partial<KnownServer>> = {
+  "play.buildmc.io": { seconds: 41 * 3600, joins: 63, friends: ["Flowe_X2", "Steve"],
+    instance_id: "0c205d46", instance_reason: "damit hier 41 h gespielt" },
+  "cousinsmp.de": { seconds: 207 * 3600, joins: 412, instance_id: "0c205d46", instance_reason: "damit hier 78 h gespielt",
+    friends: ["FossilGnat8554", "Flowe_X2", "mka197", "JasonABIII", "ZyntraX_X"] },
+  "hugosmp.net": { seconds: 16 * 3600, joins: 21, instance_id: "24de3c6e", instance_reason: "damit hier 16 h gespielt" },
+  "jona.swiftservers.org": { seconds: 10 * 3600, joins: 14, instance_id: "156caedd", instance_reason: "steht in der Serverliste von „1.21.11“" },
+};
+
+function mockKnown(s: { id?: string; name: string; address: string; favorite?: boolean; instance_id?: string | null }): KnownServer {
+  const p = MOCK_PLAYED[s.address] ?? {};
+  const chosen = !!s.instance_id;
+  return {
+    saved_id: s.id ?? null, name: s.name, address: s.address, favorite: !!s.favorite,
+    instance_id: s.instance_id ?? p.instance_id ?? null,
+    instance_reason: chosen ? "von dir gewählt" : p.instance_reason ?? "",
+    instance_chosen: chosen, seconds: p.seconds ?? 0, joins: p.joins ?? 0,
+    last_played: p.seconds ? Math.floor(Date.now() / 1000) - 86_400 * 2 : 0, friends: p.friends ?? [],
+  };
+}
 
 /* Je Inhaltstyp eigene Eintraege -- sonst zeigt jeder Reiter dasselbe,
    und genau das war der Fehler. */
@@ -542,6 +569,34 @@ const handlers: Record<string, (a: any) => unknown> = {
   bedrock_running: () => BEDROCK_RUNNING,
 
   list_servers: () => SERVERS,
+  server_overview: (): ServerOverview => {
+    const saved = SERVERS.map(mockKnown);
+    const suggested = ["cousinsmp.de", "hugosmp.net", "jona.swiftservers.org"]
+      .filter((a) => !SERVERS.some((s) => s.address === a))
+      .map((a) => mockKnown({ name: a, address: a }));
+    return { saved, suggested, learned: true };
+  },
+  ping_server: ({ address }: { address: string }): ServerStatus => {
+    const m = MOCK_STATUS[address];
+    if (!m) return { online: false, players_online: 0, players_max: 0, version: "", motd: "", latency_ms: 0, players: [], favicon: null };
+    const { ms, ...rest } = m;
+    return { ...rest, latency_ms: Math.round(ms * (0.8 + Math.random() * 0.5)) };
+  },
+  save_server: ({ name, address }: { name: string; address: string }): SavedServer => {
+    const s = { id: `s${Date.now()}`, name: name.trim() || address, address, favorite: false, instance_id: null };
+    SERVERS.push(s);
+    return s;
+  },
+  delete_server: ({ id }: { id: string }) => {
+    const i = SERVERS.findIndex((s) => s.id === id);
+    if (i >= 0) SERVERS.splice(i, 1);
+  },
+  update_server: ({ id, instanceId, favorite }: { id: string; instanceId?: string; favorite?: boolean }) => {
+    const s = SERVERS.find((x) => x.id === id);
+    if (!s) throw new Error("Server nicht gefunden");
+    if (instanceId !== undefined) s.instance_id = instanceId || null;
+    if (favorite !== undefined) s.favorite = favorite;
+  },
   get_system_memory: () => 32 * 1024,
   discord_available: () => true,
   autostart_available: () => true,

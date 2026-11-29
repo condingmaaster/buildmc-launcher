@@ -31,6 +31,9 @@ pub struct ServerStatus {
     pub version: String,
     pub motd: String,
     pub latency_ms: u64,
+    /// Namen, die der Server als Auswahl der Spieler mitschickt (viele
+    /// grosse Server senden keine oder Werbezeilen -- die fallen weg).
+    pub players: Vec<String>,
     /// Serversymbol als Data-URI, sofern der Server eines sendet.
     pub favicon: Option<String>,
 }
@@ -40,7 +43,7 @@ impl ServerStatus {
         Self {
             online: false, players_online: 0, players_max: 0,
             version: String::new(), motd: String::new(),
-            latency_ms: 0, favicon: None,
+            latency_ms: 0, players: Vec::new(), favicon: None,
         }
     }
 }
@@ -71,6 +74,14 @@ struct Players {
     online: u32,
     #[serde(default)]
     max: u32,
+    #[serde(default)]
+    sample: Vec<Sample>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Sample {
+    #[serde(default)]
+    name: String,
 }
 
 /* ---- VarInt ------------------------------------------------------------ */
@@ -188,6 +199,10 @@ fn query(address: &str) -> Result<ServerStatus> {
         version: parsed.version.map(|v| v.name).unwrap_or_default(),
         motd: parsed.description.map(|d| flatten_motd(&d)).unwrap_or_default(),
         latency_ms,
+        players: parsed.players.as_ref().map(|p| p.sample.iter()
+            .map(|s| s.name.clone())
+            .filter(|n| crate::profile::history::is_player_name(n))
+            .take(40).collect()).unwrap_or_default(),
         favicon: parsed.favicon.filter(|f| f.starts_with("data:image")),
     })
 }

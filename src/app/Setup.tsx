@@ -13,7 +13,7 @@ const TOUR: { icon: IconName; title: string; text: string }[] = [
   { icon: "library", title: "Bibliothek", text: "Deine Instanzen. Starten, Mods verwalten, Sicherungen — alles an einem Ort." },
   { icon: "compass", title: "Entdecken", text: "Mods, Shader und Modpacks suchen und mit einem Klick in eine Instanz legen." },
   { icon: "spark", title: "Assistent", text: "Beschreib in eigenen Worten, was du spielen willst — er stellt dir eine passende Instanz zusammen." },
-  { icon: "server", title: "Server", text: "Deine Server mit Status und Direktbeitritt." },
+  { icon: "server", title: "Server", text: "Deine Server mit Live-Status, passender Instanz und wer von deinen Mitspielern gerade online ist." },
   { icon: "shield", title: "Sicherheit", text: "Prüft Mods auf Auffälligkeiten, bevor sie ins Spiel kommen." },
   { icon: "gear", title: "Einstellungen", text: "Konten, Arbeitsspeicher, Java, Aussehen und Benachrichtigungen." },
 ];

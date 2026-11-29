@@ -320,22 +320,53 @@ pub fn list_servers() -> Vec<SavedServer> {
     crate::store::load_servers()
 }
 
+/// Speichern, Ändern und Entfernen lesen die Liste, ändern sie und schreiben
+/// sie zurück -- nacheinander, sonst gewinnt der letzte Schreiber.
+static SERVERS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[tauri::command]
 pub fn save_server(name: String, address: String) -> Result<SavedServer> {
+    let _g = SERVERS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut servers = crate::store::load_servers();
     let server = SavedServer {
         id: uuid::Uuid::new_v4().to_string(),
         name: if name.trim().is_empty() { address.clone() } else { name },
         address,
         favorite: false,
+        instance_id: None,
     };
     servers.push(server.clone());
     crate::store::save_servers(&servers)?;
     Ok(server)
 }
 
+/// Gespeicherte, gefundene und vorgeschlagene Server samt passender Instanz.
+#[tauri::command]
+pub async fn server_overview() -> Result<crate::server::overview::Overview> {
+    blocking(|| Ok(crate::server::overview::overview())).await
+}
+
+/// Instanz für den Beitritt festlegen (leer = wieder dem Launcher überlassen)
+/// und/oder anheften. Ein leerer Text statt `null`, weil `null` aus der
+/// Oberfläche nicht von „nicht mitgeschickt“ zu unterscheiden ist.
+#[tauri::command]
+pub fn update_server(id: String, instance_id: Option<String>, favorite: Option<bool>) -> Result<()> {
+    let _g = SERVERS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut servers = crate::store::load_servers();
+    let s = servers.iter_mut().find(|s| s.id == id)
+        .ok_or_else(|| crate::Error::other("Server nicht gefunden"))?;
+    if let Some(i) = instance_id {
+        s.instance_id = Some(i).filter(|i| !i.is_empty());
+    }
+    if let Some(f) = favorite {
+        s.favorite = f;
+    }
+    crate::store::save_servers(&servers)
+}
+
 #[tauri::command]
 pub fn delete_server(id: String) -> Result<()> {
+    let _g = SERVERS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut servers = crate::store::load_servers();
     servers.retain(|s| s.id != id);
     crate::store::save_servers(&servers)

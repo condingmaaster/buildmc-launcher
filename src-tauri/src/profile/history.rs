@@ -42,6 +42,13 @@ pub struct LogFacts {
     pub pvp_kills: u32,
     #[serde(default)]
     pub lag: u32,
+    /// Genaue Adresse wie eingegeben -> Beitritte (für „Übernehmen").
+    #[serde(default)]
+    pub hosts: BTreeMap<String, u32>,
+    /// Server -> Mitspieler -> wie oft sie beitraten, während man selbst
+    /// dort war. Nur Namen und Zähler.
+    #[serde(default)]
+    pub met: BTreeMap<String, BTreeMap<String, u32>>,
 }
 
 /// `[12:34:56]` oder `[29Nov2026 12:34:56.789]` -> Sekunden des Tages.
@@ -105,6 +112,12 @@ const NOT_DEATH: [&str; 9] = [
 fn is_death(rest: &str) -> bool {
     (DEATH_DE.iter().chain(DEATH_EN.iter()).any(|v| rest.starts_with(v)))
         && !NOT_DEATH.iter().any(|n| rest.contains(n))
+}
+
+const JOINED: [&str; 3] = ["hat das Spiel betreten", "joined the game", "ist dem Spiel beigetreten"];
+
+pub fn is_player_name(s: &str) -> bool {
+    (3..=16).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Systemmeldung nach `[CHAT] `; Rang-Vorsätze wie `[Admin] ` entfernt.
@@ -192,6 +205,7 @@ impl Live {
         }
         if let Some(host) = connect_host(line) {
             self.close();
+            *self.f.hosts.entry(host.clone()).or_default() += 1;
             self.open = Some((host, self.clock));
             return;
         }
@@ -205,6 +219,15 @@ impl Live {
             return;
         }
         let Some(me) = f.user.as_deref() else { return };
+        if let Some((who, tail)) = rest.split_once(' ') {
+            let joined = JOINED.iter().any(|j| tail == *j);
+            if joined && who != me && is_player_name(who) {
+                if let Some((host, _)) = &self.open {
+                    *f.met.entry(server_name(host)).or_default().entry(who.to_string()).or_default() += 1;
+                }
+                return;
+            }
+        }
         if let Some(own) = after_name(rest, me) {
             if own.contains(": ") || own.starts_with('»') {
                 return;
@@ -218,9 +241,7 @@ impl Live {
                 f.deaths += 1;
             }
         } else if let Some((victim, tail)) = rest.split_once(' ') {
-            let looks_like_name = victim.len() <= 16
-                && victim.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-            if looks_like_name && is_death(tail) && mentions(tail, me) {
+            if is_player_name(victim) && is_death(tail) && mentions(tail, me) {
                 f.pvp_kills += 1;
             }
         }
@@ -256,8 +277,14 @@ struct Cached {
     facts: LogFacts,
 }
 
+/// Höher setzen, wenn [`LogFacts`] neue Felder bekommt -- dann wird alles
+/// neu gelesen statt mit leeren Feldern weitergerechnet.
+const CACHE_VERSION: u32 = 2;
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Cache {
+    #[serde(default)]
+    version: u32,
     #[serde(default)]
     files: BTreeMap<String, Cached>,
 }
@@ -276,6 +303,7 @@ pub fn forget() -> crate::error::Result<()> {
 
 /// Ein Protokoll mitsamt Datum, damit die neuesten Fortschritte oben stehen.
 pub struct Dated {
+    pub instance: String,
     pub modified: u64,
     pub facts: LogFacts,
 }
@@ -283,8 +311,12 @@ pub struct Dated {
 /// Alle Protokolle aller Instanzen. Aufwendig beim ersten Mal.
 pub fn all() -> Vec<Dated> {
     let mut cache: Cache = cache_file().ok().and_then(|p| crate::store::read(&p).ok()).unwrap_or_default();
+    let mut changed = cache.version != CACHE_VERSION;
+    if changed {
+        cache = Cache::default();
+    }
     let mut seen = BTreeMap::new();
-    let mut changed = false;
+    let mut out = Vec::new();
     for inst in crate::instance::list().unwrap_or_default() {
         let Ok(dir) = crate::paths::instance_game_dir(&inst.id) else { continue };
         let Ok(rd) = std::fs::read_dir(dir.join("logs")) else { continue };
@@ -310,18 +342,20 @@ pub fn all() -> Vec<Dated> {
                     Cached { size: meta.len(), modified, facts }
                 }
             };
+            out.push(Dated { instance: inst.id.clone(), modified: entry.modified, facts: entry.facts.clone() });
             seen.insert(key, entry);
         }
     }
     // Was übrig bleibt, gibt es nicht mehr.
     changed |= !cache.files.is_empty();
     cache.files = seen;
+    cache.version = CACHE_VERSION;
     if changed {
         if let Ok(p) = cache_file() {
             let _ = crate::store::write(&p, &cache);
         }
     }
-    cache.files.into_values().map(|c| Dated { modified: c.modified, facts: c.facts }).collect()
+    out
 }
 
 #[cfg(test)]
@@ -334,6 +368,8 @@ mod tests {
 [22:11:00] [Render thread/INFO]: Connecting to voice chat server: 'pi.cousinsmp.de:25793'
 [22:20:00] [Render thread/INFO]: [System] [CHAT] CodingMaster_ hat den Fortschritt [Diamanten!] erzielt
 [22:21:00] [Render thread/INFO]: [System] [CHAT] Flowe_X2 hat den Fortschritt [Das Ende?] erzielt
+[22:22:00] [Render thread/INFO]: [System] [CHAT] Flowe_X2 hat das Spiel betreten
+[22:23:00] [Render thread/INFO]: [System] [CHAT] CodingMaster_ hat das Spiel betreten
 [22:30:00] [Render thread/INFO]: [System] [CHAT] ShadyGamer_ wurde von CodingMaster_ mit [Klinge] zerschmettert
 [22:31:00] [Render thread/INFO]: [System] [CHAT] ShadyGamer_ wurde von CodingMaster_X erschlagen
 [22:40:00] [Render thread/INFO]: [System] [CHAT] CodingMaster_ wurde zu Flowe_X2 teleportiert
@@ -356,6 +392,9 @@ mod tests {
         assert_eq!(c.joins, 1);
         assert_eq!(c.seconds, 2 * 3600, "über Mitternacht gerechnet");
         assert_eq!(f.servers["hugosmp.net"].seconds, 20 * 60);
+        assert_eq!(f.met["cousinsmp.de"].get("Flowe_X2"), Some(&1));
+        assert!(!f.met["cousinsmp.de"].contains_key("CodingMaster_"), "man selbst ist kein Mitspieler");
+        assert_eq!(f.hosts.get("pi.cousinsmp.de"), Some(&1));
     }
 
     #[test]

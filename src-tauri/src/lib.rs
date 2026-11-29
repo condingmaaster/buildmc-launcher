@@ -139,6 +139,8 @@ pub fn run() {
             commands::refresh_account,
             // Server
             commands::list_servers,
+            commands::server_overview,
+            commands::update_server,
             commands::save_server,
             commands::delete_server,
             // Instanzverwaltung

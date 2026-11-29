@@ -27,21 +27,78 @@
   animation: pulse 2.4s var(--ease-in-out) infinite;
 }
 
-.srv__lan { margin-top: var(--s-6); }
-.srv__lan .strip__title { padding: 0 0 var(--s-3); display: block; }
+.srv__section { margin-top: var(--s-6); }
+.srv__section .strip__title { padding: 0 0 var(--s-2); display: block; }
+.srv__lead { margin: 0 0 var(--s-3); font-size: var(--t-xs); color: var(--ink-faint); }
+.srv__note {
+  margin-top: var(--s-5); display: flex; gap: var(--s-2); align-items: flex-start;
+  font-size: var(--t-xs); color: var(--ink-muted);
+}
+.srv__note > svg { flex: none; margin-top: 2px; color: var(--accent-bright); }
+.srv__link {
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--accent-bright); text-decoration: underline; font: inherit;
+}
+
+/* ---- Serverkarte ---- */
+.srvc__list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.srvc {
+  display: grid; grid-template-columns: auto 1fr auto; gap: var(--s-4); align-items: center;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  transition: border-color var(--d-fast) var(--ease-out), background var(--d-fast) var(--ease-out);
+}
+.srvc:hover { border-color: var(--line-strong); background: var(--bg-raised); }
+.srvc.is-fav { border-color: var(--accent-edge); }
+
+.srvc__icon {
+  position: relative; width: 48px; height: 48px; flex: none;
+  display: grid; place-items: center; border-radius: 10px;
+  background: var(--bg-sunken); color: var(--ink-faint);
+}
+.srvc__icon img { width: 48px; height: 48px; border-radius: 10px; image-rendering: pixelated; }
+.srvc__icon .srv__pulse { position: absolute; right: -2px; bottom: -2px; border: 2px solid var(--bg-surface); box-sizing: content-box; }
+
+.srvc__main { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.srvc__head { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
+.srvc__status { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-width: 0; }
+.srvc__motd { flex: 1 1 140px; min-width: 0; font-size: var(--t-xs); color: var(--ink-muted); }
+.srvc__muted { font-size: var(--t-xs); color: var(--ink-faint); }
+.srvc__ping { display: inline-flex; align-items: center; gap: 5px; font-size: var(--t-2xs); font-family: var(--mono); }
+.srvc__ping.is-ok { color: var(--ok); }
+.srvc__ping.is-warn { color: var(--warn); }
+.srvc__ping.is-risk { color: var(--risk); }
+.srvc__spark { display: block; opacity: 0.85; }
+
+.srvc__facts { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); font-size: var(--t-2xs); color: var(--ink-faint); }
+.srvc__facts > span { display: inline-flex; align-items: center; gap: 5px; }
+.srvc__friends.is-on { color: var(--ok); font-weight: 600; }
+.srvc__warn {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  font-size: var(--t-2xs); color: var(--warn);
+}
+
+.srvc__side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
+.srvc__inst { display: flex; align-items: center; gap: var(--s-2); font-size: var(--t-xs); color: var(--ink-muted); max-width: 260px; }
+.srvc__inst select { padding-block: 5px; max-width: 220px; }
+.srvc__reason { font-size: var(--t-2xs); color: var(--ink-faint); }
+.srvc__actions { display: flex; align-items: center; gap: var(--s-2); margin-top: 2px; }
+.srvc__star {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-md);
+  background: none; border: none; cursor: pointer; color: var(--ink-faint);
+}
+.srvc__star:hover { color: var(--ink); background: var(--bg-sunken); }
+.srvc__star.is-on { color: var(--warn); }
+.srvc__star.is-on path { fill: currentColor; }
 
 @media (max-width: 720px) {
   .srv__add { grid-template-columns: 1fr; }
   .srv__motd { display: none; }
+  .srvc { grid-template-columns: auto 1fr; }
+  .srvc__side { grid-column: 1 / -1; align-items: stretch; }
+  .srvc__inst { max-width: none; }
 }
 
-/* Zielinstanz fuer den Beitritt. Ohne sie weiss der Knopf nicht, was
-   gestartet werden soll -- der Server allein sagt es nicht. */
-.srv__target {
-  display: flex; align-items: center; gap: var(--s-2);
-  font-size: var(--t-xs); color: var(--ink-muted);
-}
-.srv__target select {
-  padding-block: 6px;
-  max-width: 200px;
-}
+

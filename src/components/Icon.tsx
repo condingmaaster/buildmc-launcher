@@ -7,7 +7,7 @@ export type IconName =
   | "plus" | "search" | "download" | "trash" | "clone" | "folder"
   | "chip" | "warn" | "check" | "chevron" | "close" | "spark"
   | "clock" | "puzzle" | "camera" | "refresh" | "filter" | "grid" | "list" | "shield"
-  | "grass" | "bedrock" | "rust" | "hybrid";
+  | "grass" | "bedrock" | "rust" | "hybrid" | "star" | "users";
 
 const P: Record<IconName, string> = {
   library: "M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5V10H4zM4 14h16v4.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z",
@@ -37,6 +37,8 @@ const P: Record<IconName, string> = {
   list:    "M4 6h16M4 12h16M4 18h16",
   shield:  "M12 3.5 5 6v5.2c0 5 3 8.6 7 9.8 4-1.2 7-4.8 7-9.8V6zM9 12l2 2 4-4.5",
   grass:   "M4 4h16v16H4zM4 9h16",
+  star:    "M12 3.8l2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8z",
+  users:   "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c1.8.9 3 2.9 3 5.5",
   bedrock: "M4 4h16v16H4zM8 8h2v2H8zM14 7h2v2h-2zM9 14h2v2H9zM15 15h2v2h-2z",
   hybrid: "M7 4h4v4H7zM13 4h4v4h-4zM7 10h10v10H7zM10 13h4v4h-4zM12 8v2",
   rust: "M12 2.5l1.6 2 2.5-.6.6 2.5 2.5.6-.6 2.5 2 1.6-2 1.6.6 2.5-2.5.6-.6 2.5-2.5-.6L12 21.5l-1.6-2-2.5.6-.6-2.5-2.5-.6.6-2.5-2-1.6 2-1.6-.6-2.5 2.5-.6.6-2.5 2.5.6zM9.5 8.5v7M9.5 8.5h3.2a1.8 1.8 0 010 3.6H9.5M12.4 12.1l2.1 3.4",

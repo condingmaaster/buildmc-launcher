@@ -16,7 +16,7 @@ import type {
   CrashDiagnosis, DeviceLoginPoll,
   CrashReport, Instance, InstalledMod, JavaInfo, SearchIntent,
   JoinTarget, LanServer, Loader, LoaderVersion, ModVersion, Progress, ProjectType,
-  ResolvePlan, RunningBedrockInstance, RunningInstance, SavedServer, SearchResult, ServerStatus,
+  ResolvePlan, RunningBedrockInstance, RunningInstance, SavedServer, SearchResult, ServerOverview, ServerStatus,
   Snapshot, Telemetry, UpdateInfo, ProjectPage, RadarReport, Watch, World, WorldBackup, WorldInfo, VersionEntry, FabricMod, RunningRustInstance, RustBuildEvent, RustInstance, RustStatus, RustVariant,
   BlockedFile, BlockedCollected,
 } from "./types";
@@ -298,6 +298,13 @@ export const servers = {
   save:   (name: string, address: string) => call<SavedServer>("save_server", { name, address }), // 0.1.3
   remove: (id: string) => call<void>("delete_server", { id }),                          // 0.1.3
   ping:   (address: string) => call<ServerStatus>("ping_server", { address }),          // 0.1.3
+  overview: () => call<ServerOverview>("server_overview"),
+  /** `instanceId`: undefined = unverändert, null = wieder dem Launcher überlassen. */
+  update: (id: string, patch: { instanceId?: string | null; favorite?: boolean }) =>
+    call<void>("update_server", {
+      id, favorite: patch.favorite,
+      instanceId: patch.instanceId === undefined ? undefined : patch.instanceId ?? "",
+    }),
 };
 
 /* ---- Entdecken ------------------------------------------------------- */

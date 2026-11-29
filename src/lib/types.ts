@@ -180,6 +180,29 @@ export interface SavedServer {
   address: string;
   favorite: boolean;
   status?: ServerStatus | null;
+  /** Instanz für den Beitritt, von Hand gewählt. */
+  instance_id?: string | null;
+}
+
+/** Gespeicherter Server oder Vorschlag (aus Serverlisten und Protokollen). */
+export interface KnownServer {
+  saved_id: string | null;
+  name: string;
+  address: string;
+  favorite: boolean;
+  instance_id: string | null;
+  instance_reason: string;
+  instance_chosen: boolean;
+  seconds: number;
+  joins: number;
+  last_played: number;
+  friends: string[];
+}
+
+export interface ServerOverview {
+  saved: KnownServer[];
+  suggested: KnownServer[];
+  learned: boolean;
 }
 
 export interface ServerStatus {
@@ -189,6 +212,8 @@ export interface ServerStatus {
   version: string;
   motd: string;
   latency_ms: number;
+  /** Namen aus der Spielerauswahl des Servers (oft leer). */
+  players: string[];
   favicon: string | null;
 }
 
